@@ -289,7 +289,7 @@ jobs:
             --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=lcov --test-reporter-destination=js.lcov \
-            gnome-keys/tests/layout.test.js gnome-keys/tests/touch.test.js \
+            gnome-keys/tests/brightness.test.js gnome-keys/tests/layout.test.js gnome-keys/tests/machine.test.js gnome-keys/tests/touch.test.js \
             gnome-keys/tests/vectors.test.js gnome-rotation/tests/hold.test.js gnome-rotation/tests/rotation.test.js \
             gnome-rotation/tests/vectors.test.js kde-keys/tests/script.test.js | tee js.txt
           {

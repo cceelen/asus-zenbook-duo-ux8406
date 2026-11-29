@@ -1,4 +1,4 @@
-// ASUS Zenbook Duo UX8406: two keys of the detachable keyboard.
+// ASUS Zenbook Duo: two keys of the detachable keyboard.
 //
 // - The key right of F12 switches the lower panel on and off, by giving the
 //   compositor a layout without it and, at the next press, the layout from
@@ -8,7 +8,11 @@
 // - F8 swaps the windows of the two panels.
 //
 // The keyboard delivers these keys only with asus-zenbook-duo-ux8406-keyboard-bpf, as F18
-// (XF86Launch9) and F19. On any other model the extension binds nothing.
+// (XF86Launch9) and F19. On a model that machine.js does not list, the
+// extension binds nothing.
+//
+// It gives the lower panel the brightness of the upper panel, through the
+// compositor: refer to brightness.js.
 //
 // It also tells the compositor which panel each touchscreen and pen belongs
 // to, where the user has set nothing: refer to touch.js.
@@ -19,12 +23,13 @@ import Shell from 'gi://Shell';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {plan} from './brightness.js';
 import {applyLayout, currentState} from './display.js';
 import {toggle} from './layout.js';
+import {isSupportedModel} from './machine.js';
 import {find} from './state.js';
 import {assignments, controllersOf} from './touch.js';
 
-const MODEL = 'UX8406';
 const PRODUCT_NAME = '/sys/class/dmi/id/product_name';
 const UPPER = 'eDP-1';
 const LOWER = 'eDP-2';
@@ -38,13 +43,13 @@ const TOUCH_SETTINGS = [
 
 Gio._promisify(Gio.File.prototype, 'load_contents_async');
 
-/** Whether the machine is the UX8406, from its DMI product name. */
+/** Whether the machine is a supported model, from its DMI product name. */
 async function isModel(cancellable) {
     try {
         const [contents] =
             await Gio.File.new_for_path(PRODUCT_NAME).load_contents_async(cancellable);
 
-        return new TextDecoder().decode(contents).includes(MODEL);
+        return isSupportedModel(new TextDecoder().decode(contents));
     } catch {
         return false;
     }
@@ -122,6 +127,18 @@ export default class ZenbookDuoKeys extends Extension {
             this._assignTouch(),
         );
         this._assignTouch();
+
+        this._backlightHandlers = [];
+        this._brightnessManager = null;
+        const manager = global.backend.get_monitor_manager?.();
+
+        if (typeof manager?.get_monitors === 'function') {
+            this._brightnessManager = manager;
+            this._brightnessMonitors = manager.connect('monitors-changed', () =>
+                this._watchBrightness(),
+            );
+            this._watchBrightness();
+        }
     }
 
     disable() {
@@ -131,9 +148,38 @@ export default class ZenbookDuoKeys extends Extension {
         this._bound = false;
         if (this._monitorsChanged) Main.layoutManager.disconnect(this._monitorsChanged);
         this._monitorsChanged = 0;
+        this._unwatchBrightness();
+        if (this._brightnessMonitors) this._brightnessManager.disconnect(this._brightnessMonitors);
+        this._brightnessMonitors = 0;
+        this._brightnessManager = null;
         this._controllers = null;
         this._settings = null;
         this._saved = null;
+    }
+
+    /** Follow the brightness of both panels, and set the lower panel at once. */
+    _watchBrightness() {
+        this._unwatchBrightness();
+        const {watch, set} = plan(this._brightnessManager, UPPER, LOWER);
+
+        for (const backlight of watch) {
+            this._backlightHandlers.push([
+                backlight,
+                backlight.connect('notify::brightness', () => this._syncBrightness()),
+            ]);
+        }
+        set?.backlight.set_brightness(set.value);
+    }
+
+    _unwatchBrightness() {
+        for (const [backlight, id] of this._backlightHandlers ?? []) backlight.disconnect(id);
+        this._backlightHandlers = [];
+    }
+
+    _syncBrightness() {
+        const {set} = plan(this._brightnessManager, UPPER, LOWER);
+
+        set?.backlight.set_brightness(set.value);
     }
 
     _bind(key, action) {
