@@ -41,6 +41,9 @@ pub enum Style {
     /// As the first KWin that can set the auto-rotate policy: outputs as
     /// globals (version 3), management version 5.
     FirstPolicy,
+    /// As the first KWin that can set the brightness without HDR: outputs as
+    /// globals and the management, both version 9.
+    FirstBrightness,
     /// Not KWin: no output management.
     NoManagement,
 }
@@ -52,6 +55,7 @@ impl Style {
             Self::Globals => Some(19),
             Self::Old => Some(4),
             Self::FirstPolicy => Some(5),
+            Self::FirstBrightness => Some(9),
             Self::NoManagement => None,
         }
     }
@@ -59,6 +63,7 @@ impl Style {
     const fn device(self) -> u32 {
         match self {
             Self::Registry => 26,
+            Self::FirstBrightness => 9,
             Self::Globals | Self::NoManagement => 20,
             Self::Old | Self::FirstPolicy => 3,
         }
@@ -144,23 +149,10 @@ enum Command {
     SetPolicy(String, u32),
     SetTransform(String, u32),
     SetBrightness(String, u32),
-    AnswerHeld,
     Resize(String, i32, i32),
     AddGlobal,
     Finish,
     Kick,
-}
-
-/// What the fake does with the next `apply`.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum NextApply {
-    /// Carry it out and answer it.
-    #[default]
-    Answer,
-    /// Neither carry it out nor answer it, as a compositor that is slow.
-    Ignore,
-    /// Keep it until [`Compositor::answer_held`].
-    Hold,
 }
 
 /// What the test and the server thread share.
@@ -173,8 +165,8 @@ struct World {
     clients: usize,
     /// How many times a client released a mode.
     mode_releases: usize,
-    /// What happens to the next `apply`.
-    next_apply: NextApply,
+    /// Do not answer the next `apply`, as a compositor that is slow.
+    ignore_apply: bool,
     /// Stop at the next `apply`, and whether that came.
     stop_on_apply: bool,
     stopped: bool,
@@ -283,19 +275,7 @@ impl Compositor {
     /// Do not answer the next configuration at all, as a compositor that is
     /// slow. Nothing is changed.
     pub fn ignore_next_apply(&self) {
-        lock(&self.world).next_apply = NextApply::Ignore;
-    }
-
-    /// Hold the next configuration, unchanged and unanswered, until
-    /// [`Compositor::answer_held`].
-    pub fn hold_next_apply(&self) {
-        lock(&self.world).next_apply = NextApply::Hold;
-    }
-
-    /// Carry out and answer the configuration that [`Compositor::hold_next_apply`]
-    /// held.
-    pub fn answer_held(&self) {
-        lock(&self.world).commands.push(Command::AnswerHeld);
+        lock(&self.world).ignore_apply = true;
     }
 
     /// Stop the server at the next `apply`, as a compositor that ends while
@@ -425,8 +405,6 @@ struct Server {
     /// The registries that clients bound.
     registries: Vec<KdeOutputDeviceRegistryV2>,
     clients: Vec<Client>,
-    /// The configuration that waits for [`Compositor::answer_held`].
-    held: Option<(KdeOutputConfigurationV2, Vec<(String, Change)>)>,
 }
 
 /// What a configuration collects up to `apply`.
@@ -454,7 +432,6 @@ fn serve(style: Style, socket: &ListeningSocket, world: &Arc<Mutex<World>>, stop
         globals: Vec::new(),
         registries: Vec::new(),
         clients: Vec::new(),
-        held: None,
     };
 
     if let Some(version) = style.management() {
@@ -569,11 +546,6 @@ impl Server {
                     }
                 }
                 self.describe_again(&[name]);
-            }
-            Command::AnswerHeld => {
-                if let Some((configuration, changes)) = self.held.take() {
-                    self.carry_out(&configuration, changes);
-                }
             }
             Command::Resize(name, width, height) => {
                 for output in &mut lock(&self.world).outputs {
@@ -700,14 +672,8 @@ impl Server {
             world.stopped = true;
             return;
         }
-        match std::mem::take(&mut world.next_apply) {
-            NextApply::Answer => {}
-            NextApply::Ignore => return,
-            NextApply::Hold => {
-                drop(world);
-                self.held = Some((configuration.clone(), changes));
-                return;
-            }
+        if std::mem::take(&mut world.ignore_apply) {
+            return;
         }
         if let Some(reason) = world.refusal.take() {
             drop(world);
@@ -717,16 +683,7 @@ impl Server {
             configuration.failed();
             return;
         }
-        drop(world);
-        self.carry_out(configuration, changes);
-    }
 
-    fn carry_out(
-        &mut self,
-        configuration: &KdeOutputConfigurationV2,
-        changes: Vec<(String, Change)>,
-    ) {
-        let mut world = lock(&self.world);
         let mut names = Vec::new();
 
         for (name, change) in changes {

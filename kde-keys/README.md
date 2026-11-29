@@ -98,14 +98,17 @@ meson setup build -Dcargo_tests=enabled
 meson test -C build --suite asus-ux8406-kde-keys
 ```
 
-- `cargo test` runs the program against a fake KWin: a Wayland server with the
-  two protocols, and KWin's input devices on a private bus that the test starts
-  (`dbus-daemon`). The tests examine the key (off, on, the remembered layout,
-  the keyboard on the screen, a refusal of KWin), the brightness of the lower
-  screen (at the start, a change, a screen that returns, refusals), the touch
-  devices (each panel, a device with a screen, a new device, devices that fail),
-  and the ends (another model, no Wayland, not KWin, no bus, a second instance,
-  the end of KWin). The fakes are in `kde-fakes/`.
+- `tests/logic/` calls the logic with mocks of KWin and of its input devices:
+  the key (off, on, the remembered layout, the keyboard on the screen, a refusal
+  of KWin), the brightness of the lower screen (at the start, a change, a screen
+  that returns, refusals), and the touch devices (each panel, a new device,
+  devices that fail).
+- `tests/desktop/` examines the requests that reach KWin, against the fakes in
+  `kde-fakes/`: a Wayland server with the two protocols, and KWin's input
+  devices on a private bus (`dbus-daemon`).
+- `tests/daemon/` runs the program against the same fakes, from its start to its
+  end (another model, no Wayland, not KWin, no bus, a second instance, the end
+  of KWin).
 - `script` runs the KWin script in node, in a stand-in for KWin's scripting API:
   the two shortcuts, the D-Bus call, and which windows move.
 - `package` compares the metadata of the script with the install directory.

@@ -2,10 +2,8 @@
 //! devices on D-Bus) on a private bus: one module per topic. Each test runs
 //! the program in a session of its own.
 
-mod brightness;
 mod errors;
-mod lower_screen;
-mod touch;
+mod process;
 
 use asus_ux8406_kde_fakes::input::Device;
 use asus_ux8406_kde_fakes::{Bus, Compositor, Input, Output, Program, Style, program};
@@ -80,7 +78,7 @@ impl Session {
 
         let program = Program::start(command);
 
-        program.wait_log("ready");
+        program.wait_ready();
         program
     }
 

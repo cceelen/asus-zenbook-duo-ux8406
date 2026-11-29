@@ -20,6 +20,14 @@ pub enum Command {
     Devices,
 }
 
+/// What to call when KWin has a new input device.
+pub fn announce(sender: Sender<Command>) -> impl Fn() + Send + 'static {
+    move || {
+        // The program ends with the receiver: a device is of no use then.
+        let _ = sender.send(Command::Devices);
+    }
+}
+
 struct Service(Sender<Command>);
 
 #[zbus::interface(name = "io.github.cceelen.AsusUX8406.Keys")]
