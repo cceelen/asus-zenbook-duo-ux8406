@@ -13,6 +13,7 @@ bitflags = "2"
 rustix = { version = "1", features = ["process"] }
 tempfile = "3"
 wayland-backend = "0.3"
+wayland-client = "0.31"
 wayland-scanner = "0.31"
 wayland-server = "0.31"
 zbus = "5"

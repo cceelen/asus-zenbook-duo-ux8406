@@ -4,4 +4,3 @@
 
 mod input;
 mod machine;
-mod service;

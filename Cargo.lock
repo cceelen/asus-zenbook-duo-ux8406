@@ -125,6 +125,7 @@ dependencies = [
  "rustix",
  "tempfile",
  "wayland-backend",
+ "wayland-client",
  "wayland-scanner",
  "wayland-server",
  "zbus",
@@ -144,7 +145,6 @@ dependencies = [
  "rstest",
  "rustix",
  "thiserror",
- "wayland-client",
  "zbus",
 ]
 
@@ -163,7 +163,6 @@ dependencies = [
  "tempfile",
  "thiserror",
  "toml",
- "wayland-client",
  "zbus",
 ]
 

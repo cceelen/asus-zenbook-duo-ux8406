@@ -98,9 +98,11 @@ meson setup build -Dcargo_tests=enabled
 meson test -C build --suite asus-ux8406-kde-keys
 ```
 
-- `tests/logic/` calls the logic with mocks of KWin and of its input devices:
-  the key (off, on, the remembered layout, the keyboard on the screen, a refusal
-  of KWin), the brightness of the lower screen (at the start, a change, a screen
+- `tests/logic/` calls the logic with mocks of KWin and of its input devices
+  (`src/desktop.rs`), and not with the fakes: the fakes have threads, and no
+  request is then only a request that has not come yet. The tests examine the
+  key (off, on, the remembered layout, the keyboard on the screen, a refusal of
+  KWin), the brightness of the lower screen (at the start, a change, a screen
   that returns, refusals), and the touch devices (each panel, a new device,
   devices that fail).
 - `tests/desktop/` examines the requests that reach KWin, against the fakes in

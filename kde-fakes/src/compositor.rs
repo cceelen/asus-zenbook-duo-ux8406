@@ -7,6 +7,7 @@
 //! that it changed again, and it remembers each request as a line of text
 //! for the test to read.
 
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -282,6 +283,18 @@ impl Compositor {
     /// a client waits for its answer.
     pub fn stop_on_next_apply(&self) {
         lock(&self.world).stop_on_apply = true;
+    }
+
+    /// The connection of a new client.
+    ///
+    /// # Panics
+    ///
+    /// If the fake does not take it.
+    #[must_use]
+    pub fn connect(&self) -> wayland_client::Connection {
+        let stream = UnixStream::connect(self.socket()).expect("the socket of the compositor");
+
+        wayland_client::Connection::from_socket(stream).expect("connection")
     }
 
     /// Connect an output, as when a monitor is plugged in.

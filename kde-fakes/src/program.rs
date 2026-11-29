@@ -117,31 +117,26 @@ impl Program {
         self.log().iter().any(|line| line.contains(text))
     }
 
-    /// Wait until a line contains this text.
+    /// Wait until a line contains this text, or the program ends. There is no
+    /// limit of time, as in [`Self::end`]: the test run has one.
     ///
     /// # Panics
     ///
-    /// If none does in time.
+    /// If the program ends without it.
     pub fn wait_log(&self, text: &str) {
-        self.wait_for(&format!("a line with {text:?}"), || self.logged(text));
-    }
-
-    /// Wait until the program says that it is ready. Its end ends the wait.
-    ///
-    /// # Panics
-    ///
-    /// If the program ends first.
-    pub fn wait_ready(&self) {
-        let ready = |lines: &Vec<String>| lines.iter().any(|line| line.ends_with("ready"));
+        let there = |lines: &Vec<String>| lines.iter().any(|line| line.contains(text));
         let lines = self
             .news
             .wait_while(
                 self.log.lock().unwrap_or_else(PoisonError::into_inner),
-                |lines| !ready(lines) && !self.ended.load(Ordering::SeqCst),
+                |lines| !there(lines) && !self.ended.load(Ordering::SeqCst),
             )
             .unwrap_or_else(PoisonError::into_inner);
 
-        assert!(ready(&lines), "the program ended; log: {lines:#?}");
+        assert!(
+            there(&lines),
+            "the program ended without a line with {text:?}; log: {lines:#?}"
+        );
     }
 
     /// Wait until `done` is true.
@@ -194,7 +189,7 @@ impl Program {
     ///
     /// # Panics
     ///
-    /// If the signal cannot be sent or the program does not end.
+    /// If the signal cannot be sent or the status cannot be read.
     #[must_use]
     pub fn stop(self) -> (ExitStatus, Vec<String>) {
         let pid = Pid::from_child(&self.child);

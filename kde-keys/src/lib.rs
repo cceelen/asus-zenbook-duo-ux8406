@@ -62,7 +62,7 @@ pub fn run(cli: &Cli) -> Result<(), Error> {
     let (sender, commands) = calloop::channel::channel();
     let added = sender.clone();
     let bus = service::serve(sender)
-        .and_then(|bus| input::on_added(&bus, service::announce(added)).map(|()| bus))?;
+        .and_then(|bus| service::follow_devices(&bus, added).map(|()| bus))?;
     let mut keys = Keys::new(bus, controllers);
 
     keys.assign(&session.outputs.state());

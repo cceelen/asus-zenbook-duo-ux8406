@@ -52,21 +52,28 @@ fn each_device_gets_its_panel() {
     );
 }
 
-#[test]
-fn a_change_of_the_outputs_and_a_new_device_are_looked_at() {
-    for command in [None, Some(Command::Devices)] {
-        let devices = devices(pair(), &[("event10", UPPER), ("event12", LOWER)]);
-        let mut keys = Keys::new(devices, controllers());
-        let mut kwin = MockKwin::new();
+fn kwin() -> MockKwin {
+    let mut kwin = MockKwin::new();
 
-        kwin.expect_state()
-            .return_const(state(&[UPPER, LOWER], both()));
-        kwin.expect_panel().return_const(None);
-        match command {
-            Some(command) => keys.on_command(&mut kwin, command),
-            None => keys.on_outputs(&mut kwin, vec![Event::Changed]),
-        }
-    }
+    kwin.expect_state()
+        .return_const(state(&[UPPER, LOWER], both()));
+    kwin
+}
+
+#[test]
+fn a_change_of_the_outputs_is_looked_at() {
+    let devices = devices(pair(), &[("event10", UPPER), ("event12", LOWER)]);
+    let mut kwin = kwin();
+
+    kwin.expect_panel().return_const(None);
+    Keys::new(devices, controllers()).on_outputs(&mut kwin, vec![Event::Changed]);
+}
+
+#[test]
+fn a_new_device_is_looked_at() {
+    let devices = devices(pair(), &[("event10", UPPER), ("event12", LOWER)]);
+
+    Keys::new(devices, controllers()).on_command(&mut kwin(), Command::Devices);
 }
 
 #[test]
@@ -89,7 +96,7 @@ fn a_device_that_fails_does_not_stop_the_next_one() {
         .expect_set_output()
         .with(eq("event10"), eq(UPPER))
         .once()
-        .returning(|_, _| Err(zbus::Error::Unsupported));
+        .returning(|_, _| Err(zbus::Error::InvalidReply));
     devices
         .expect_set_output()
         .with(eq("event12"), eq(LOWER))
@@ -99,8 +106,8 @@ fn a_device_that_fails_does_not_stop_the_next_one() {
     assert_eq!(
         journal::take(),
         [
-            format!("input device event10: {}", zbus::Error::Unsupported),
-            "input device event12: on eDP-2".to_owned()
+            "input device event10: Invalid D-Bus method reply",
+            "input device event12: on eDP-2"
         ]
     );
 }
@@ -113,13 +120,10 @@ fn without_the_list_of_devices_nothing_is_set() {
     devices
         .expect_list()
         .once()
-        .returning(|| Err(zbus::Error::Unsupported));
+        .returning(|| Err(zbus::Error::InvalidReply));
     Keys::new(devices, controllers()).assign(&state(&[UPPER, LOWER], both()));
     assert_eq!(
         journal::take(),
-        [format!(
-            "KWin's input devices: {}",
-            zbus::Error::Unsupported
-        )]
+        ["KWin's input devices: Invalid D-Bus method reply"]
     );
 }
