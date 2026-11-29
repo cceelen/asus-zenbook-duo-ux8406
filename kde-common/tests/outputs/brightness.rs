@@ -1,10 +1,11 @@
 //! The brightness of the outputs.
 
 use asus_ux8406_kde_common::brightness::Panel;
+use asus_ux8406_kde_common::output::Event;
 use asus_ux8406_kde_fakes::{Compositor, Output, Style};
 use rstest::rstest;
 
-use crate::{LOWER, UPPER, panels, session, until, wait};
+use crate::{LOWER, UPPER, panels, session};
 
 #[rstest]
 fn the_brightness_of_each_output_is_read(#[values(Style::Registry, Style::Globals)] style: Style) {
@@ -68,23 +69,27 @@ fn an_old_kwin_tells_no_brightness() {
     assert_eq!(session.set_brightness(LOWER, 3000), None);
 }
 
-#[test]
-fn a_brightness_is_set_on_the_output_named() {
-    let compositor = Compositor::new(Style::Registry, panels());
+/// KWin 6.8, KWin 6.6, and the first version that has the request.
+#[rstest]
+fn a_brightness_is_set_on_the_output_named(
+    #[values(Style::Registry, Style::Globals, Style::FirstBrightness)] style: Style,
+) {
+    let compositor = Compositor::new(style, panels());
     let mut session = session(&compositor);
     let number = session
         .set_brightness(LOWER, 3000)
-        .expect("KWin 6.8 sets the brightness");
+        .expect("a configuration");
 
-    session.flush().expect("flush");
-    assert_eq!(wait(&mut session, number).expect("answer"), Ok(()));
+    session.roundtrip().expect("roundtrip");
+    assert!(session.take_events().contains(&Event::Applied(number)));
     assert_eq!(
         compositor.requests(),
         [format!("{LOWER} brightness 3000"), "apply".to_owned()]
     );
-    until(&mut session, "the new brightness", |s| {
-        s.outputs.panel(LOWER).and_then(|p| p.level) == Some(3000)
-    });
+    assert_eq!(
+        session.outputs.panel(LOWER).and_then(|p| p.level),
+        Some(3000)
+    );
     assert_eq!(compositor.output(UPPER).brightness, 5000);
 }
 

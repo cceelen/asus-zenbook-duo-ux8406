@@ -8,6 +8,7 @@
 //! the KWin script calls.
 
 pub mod cli;
+pub mod desktop;
 pub mod input;
 pub mod keys;
 pub mod machine;
@@ -20,7 +21,6 @@ use log::{info, warn};
 
 pub use cli::Cli;
 use keys::Keys;
-use service::Command;
 
 /// Why the program stopped.
 #[derive(Debug, thiserror::Error)]
@@ -61,13 +61,8 @@ pub fn run(cli: &Cli) -> Result<(), Error> {
     let mut session = Session::connect()?;
     let (sender, commands) = calloop::channel::channel();
     let added = sender.clone();
-    let bus = service::serve(sender).and_then(|bus| {
-        input::on_added(&bus, move || {
-            // The program ends with the receiver: a device is of no use then.
-            let _ = added.send(Command::Devices);
-        })
-        .map(|()| bus)
-    })?;
+    let bus = service::serve(sender)
+        .and_then(|bus| input::on_added(&bus, service::announce(added)).map(|()| bus))?;
     let mut keys = Keys::new(bus, controllers);
 
     keys.assign(&session.outputs.state());
