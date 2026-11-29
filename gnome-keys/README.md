@@ -21,7 +21,8 @@ The lower screen gets the same place in its brightness range as the upper
 screen, through GNOME Shell. The extension sets it at the start, when the upper
 screen changes, and when a monitor comes back. A change of the lower screen
 alone is set back to that place. The extension does nothing on a GNOME Shell
-that cannot read the brightness of a monitor.
+that cannot read the brightness of a monitor. This is not verified on the
+hardware: the check is below, in [Test](#test).
 
 ## Touch
 
@@ -74,4 +75,23 @@ the current layout and the layout that the key requests. It applies nothing.
 
 ```sh
 gjs -m tests/verify.js
+```
+
+The brightness needs a manual check in a GNOME session, with the extension
+enabled and the two screens on. In each case, the lower screen must get the
+place of the upper screen one time, and must not flicker:
+
+1. Change the brightness of the upper screen with the keys.
+2. Change the brightness of the lower screen alone, where GNOME Shell has a
+   control for it.
+3. Put the keyboard on the lower screen, change the brightness of the upper
+   screen, and take the keyboard off.
+4. Suspend and resume.
+
+Flicker shows that GNOME Shell and the extension set the value against each
+other. The values of GNOME Shell are in the property `Backlight`:
+
+```sh
+busctl --user get-property org.gnome.Mutter.DisplayConfig \
+  /org/gnome/Mutter/DisplayConfig org.gnome.Mutter.DisplayConfig Backlight
 ```
