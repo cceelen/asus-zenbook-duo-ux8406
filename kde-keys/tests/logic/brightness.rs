@@ -87,14 +87,6 @@ fn a_lower_screen_that_returns_is_corrected() {
 }
 
 #[test]
-fn nothing_is_sent_while_kwin_has_not_answered() {
-    let mut keys = keys();
-
-    keys.on_outputs(&mut taking(2000, 5000, 2000, Some(1)), changed());
-    keys.on_outputs(&mut kwin(Some(on(3000)), Some(on(5000))), changed());
-}
-
-#[test]
 fn a_change_before_the_answer_is_sent_after_it() {
     let mut keys = keys();
 

@@ -60,9 +60,7 @@ impl Handler for Probe {
 }
 
 fn session(compositor: &Compositor) -> Session {
-    let stream = UnixStream::connect(compositor.socket()).expect("socket");
-
-    Session::with(Connection::from_socket(stream).expect("connection")).expect("session")
+    Session::with(compositor.connect()).expect("session")
 }
 
 fn probe(alarm: Option<Duration>, enough: usize) -> (Probe, Notes) {

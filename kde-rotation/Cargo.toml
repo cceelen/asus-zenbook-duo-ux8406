@@ -28,7 +28,6 @@ serde = "1"
 asus-ux8406-kde-fakes = { path = "../kde-fakes" }
 rstest = "0.28"
 tempfile = "3"
-wayland-client = "0.31"
 
 [lints]
 workspace = true

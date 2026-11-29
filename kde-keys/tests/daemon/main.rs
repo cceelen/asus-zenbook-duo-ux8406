@@ -78,7 +78,7 @@ impl Session {
 
         let program = Program::start(command);
 
-        program.wait_ready();
+        program.wait_log("ready");
         program
     }
 

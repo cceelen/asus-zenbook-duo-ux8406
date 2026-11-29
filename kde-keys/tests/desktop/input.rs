@@ -1,11 +1,9 @@
 //! KWin's input devices on a private bus.
 
-use std::sync::mpsc;
-
 use asus_ux8406_kde_fakes::input::Device;
 use asus_ux8406_kde_fakes::{Bus, Input};
 use asus_ux8406_kde_keys::desktop::Devices;
-use asus_ux8406_kde_keys::input::on_added;
+use asus_ux8406_kde_keys::service::{Command, follow_devices};
 
 use crate::journal;
 
@@ -69,13 +67,14 @@ fn a_device_takes_an_output_or_says_that_it_does_not() {
     assert_eq!(input.output_name("event12"), "");
 }
 
+/// Without the signal nobody has the sender, and the wait ends.
 #[test]
-fn a_new_device_is_told() {
+fn a_new_device_is_a_command() {
     let bus = Bus::new();
     let input = Input::new(bus.address(), Vec::new());
-    let (sender, told) = mpsc::channel();
+    let (sender, commands) = calloop::channel::channel();
 
-    on_added(&bus.connect(), move || sender.send(()).expect("receiver")).expect("signal");
+    follow_devices(&bus.connect(), sender).expect("signal");
     input.add(Device::pen("event20", 0x4448));
-    told.recv().expect("the signal");
+    assert_eq!(commands.recv(), Ok(Command::Devices));
 }

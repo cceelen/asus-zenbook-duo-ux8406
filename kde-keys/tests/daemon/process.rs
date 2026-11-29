@@ -26,6 +26,21 @@ fn it_takes_the_key_until_the_session_ends() {
 }
 
 #[test]
+fn a_difference_at_the_start_is_corrected() {
+    let mut outputs = panels();
+
+    outputs[1].brightness = 8000;
+
+    let session = Session::new(outputs, Some(touch()));
+    let (_, log) = session.start().stop();
+
+    assert!(
+        log.contains(&"eDP-2: brightness 5000, as eDP-1".to_owned()),
+        "{log:?}"
+    );
+}
+
+#[test]
 fn it_ends_with_kwin() {
     let session = Session::new(panels(), Some(touch()));
     let program = session.start();
