@@ -43,7 +43,7 @@ Keyboard package.
 | With the lid closed and under load, the laptop switches off.                           | [Guard](tcc-guard/README.md)                     | A service lowers the temperature limit of the CPU for the time of the thermal alert.                                       |
 | The lower screen stays on below the keyboard and ignores the brightness control.       | [Second screen](second-screen/README.md)         | The lower screen is off while the keyboard is on it, and has the brightness of the upper screen.                           |
 | More than half of the special function keys do nothing.                                | [Keyboard](keyboard-bpf/README.md)               | The keys operate on the dock, on the cable and with Bluetooth. The keyboard light and Fn+Esc operate and keep their state. |
-| The two display keys do nothing. A touch on the lower screen acts on the upper screen. | [Keys](gnome-keys/README.md), GNOME only         | The keys switch the lower screen and swap the windows. Each touchscreen has its screen.                                    |
+| The two display keys do nothing. A touch on the lower screen acts on the upper screen. | [Keys](gnome-keys/README.md), GNOME only         | The keys switch the lower screen and swap the windows. Each touchscreen has its screen. The screens dim together.          |
 | The screens do not turn when the laptop stands on its side (book mode).                | [Rotation](gnome-rotation/README.md), GNOME only | The two screens turn and go side by side. Not specific to this model.                                                      |
 | The emoji key does nothing in KDE Plasma.                                              | [KDE shortcuts](kde-shortcuts/README.md)         | The emoji key opens the emoji selector. Optional.                                                                          |
 | As Keys, in KDE Plasma.                                                                | [KDE keys](kde-keys/README.md)                   | As Keys. KWin keeps the state of the lower screen.                                                                         |
@@ -122,7 +122,7 @@ Requirements:
 | Guard         | UX8406; UX8407 with the setting `model`    | systemd or OpenRC                                        |
 | Second screen | UX8406, UX8407                             | udev                                                     |
 | Keyboard      | the keyboards of the UX8406CA and UX8406MA | Linux 6.11 or later with HID-BPF and BTF, [udev-hid-bpf] |
-| Keys          | UX8406                                     | GNOME Shell 45 or later                                  |
+| Keys          | UX8406, UX8407                             | GNOME Shell 45 or later                                  |
 | Rotation      | any laptop                                 | GNOME Shell 45 or later, iio-sensor-proxy                |
 | KDE keys      | UX8406, UX8407                             | Plasma 6 on Wayland                                      |
 | KDE rotation  | any laptop                                 | Plasma 6.4 or later, iio-sensor-proxy                    |
