@@ -7,20 +7,21 @@ use std::time::Duration;
 use asus_ux8406_kde_fakes::{Bus, journal};
 use asus_ux8406_kde_rotation::restore::{Running, wait_ended};
 use asus_ux8406_kde_rotation::service;
+use zbus::blocking::connection::Builder;
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::message::Flags;
+use zbus::object_server::Interface;
 
 /// No test waits that long: what it waits for comes.
 const LONG: Duration = Duration::MAX;
 
 /// A program that lets the name go when it is asked to quit.
-struct Ends(Connection);
+struct Ends;
 
 #[zbus::interface(name = "io.github.cceelen.BuiltinScreenRotation")]
 impl Ends {
-    async fn quit(&self) {
-        self.0
-            .inner()
+    async fn quit(&self, #[zbus(connection)] connection: &zbus::Connection) {
+        connection
             .call_method(
                 Some("org.freedesktop.DBus"),
                 "/org/freedesktop/DBus",
@@ -44,9 +45,13 @@ impl Stays {
     }
 }
 
-/// A connection that owns the name.
-fn owner(bus: &Bus) -> Connection {
-    let owner = bus.connect();
+/// A connection that owns the name, and serves this program: it takes calls
+/// from then on.
+fn owner(bus: &Bus, program: impl Interface) -> Connection {
+    let owner = Builder::address(bus.address())
+        .and_then(|builder| builder.serve_at(service::PATH, program))
+        .and_then(Builder::build)
+        .expect("a connection");
 
     // The plain call: the helper of the library follows the answer with a
     // match rule.
@@ -62,6 +67,11 @@ fn owner(bus: &Bus) -> Connection {
     owner
 }
 
+/// A connection that owns the name, and stays.
+fn stays(bus: &Bus) -> Connection {
+    owner(bus, Stays(AtomicU32::new(0)))
+}
+
 #[test]
 fn the_process_is_that_of_the_owner_of_the_name() {
     let bus = Bus::new();
@@ -69,7 +79,7 @@ fn the_process_is_that_of_the_owner_of_the_name() {
 
     assert_eq!(restore.process(), None);
 
-    let _owner = owner(&bus);
+    let _owner = stays(&bus);
 
     assert_eq!(restore.process(), Some(std::process::id()));
 }
@@ -77,24 +87,9 @@ fn the_process_is_that_of_the_owner_of_the_name() {
 #[test]
 fn a_program_that_quits_lets_the_name_go() {
     let bus = Bus::new();
-    let owner = owner(&bus);
+    let _owner = owner(&bus, Ends);
 
-    owner
-        .object_server()
-        .at(service::PATH, Ends(owner.clone()))
-        .expect("the service");
     assert!(bus.connect().quit(LONG));
-}
-
-/// A connection that owns the name, and stays.
-fn stays(bus: &Bus) -> Connection {
-    let owner = owner(bus);
-
-    owner
-        .object_server()
-        .at(service::PATH, Stays(AtomicU32::new(0)))
-        .expect("the service");
-    owner
 }
 
 /// The program is not asked for an answer: one that hangs gives none.
