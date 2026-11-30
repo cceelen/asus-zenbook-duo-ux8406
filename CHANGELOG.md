@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.1](https://github.com/cceelen/asus-zenbook-duo-ux8406/compare/v0.11.0...v0.11.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **kde:** do not take the end of the bus for a change of the sensor ([e871c03](https://github.com/cceelen/asus-zenbook-duo-ux8406/commit/e871c0382e419be40684011c5ce469713130bc6c))
+* **kde:** end restore also when the program of the session hangs ([39d9b78](https://github.com/cceelen/asus-zenbook-duo-ux8406/commit/39d9b78723362cb5d283e44461eb6be4f4cf9ee6))
+* **kde:** try a claim again after the pause that the journal tells ([774f8d4](https://github.com/cceelen/asus-zenbook-duo-ux8406/commit/774f8d4838a3a2aaa96884893f3408ab0a7e9c76))
+
 ## [0.11.0](https://github.com/cceelen/asus-zenbook-duo-ux8406/compare/v0.10.0...v0.11.0) (2026-11-30)
 
 
