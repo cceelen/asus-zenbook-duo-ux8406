@@ -157,35 +157,35 @@ impl Service {
     }
 }
 
-/// Connect to the session bus and take the name of the service. The
+/// Connect to this bus and take the name of the service. The
 /// commands go to `sender`; `stopping` becomes true as soon as a caller asks
 /// the program to quit.
 ///
 /// # Errors
 ///
-/// There is no session bus, or another program has the name.
+/// There is no such bus, or another program has the name.
 pub fn serve(
+    bus: zbus::Result<Builder<'static>>,
     sender: Sender<Command>,
     status: Status,
     stopping: Arc<AtomicBool>,
 ) -> zbus::Result<Connection> {
-    Builder::session()
-        .and_then(|builder| {
-            builder.serve_at(
-                PATH,
-                Service {
-                    sender,
-                    stopping,
-                    status,
-                },
-            )
-        })
-        .and_then(Builder::build)
-        .and_then(|connection| {
-            connection
-                .request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into())
-                .map(|_| connection)
-        })
+    bus.and_then(|builder| {
+        builder.serve_at(
+            PATH,
+            Service {
+                sender,
+                stopping,
+                status,
+            },
+        )
+    })
+    .and_then(Builder::build)
+    .and_then(|connection| {
+        connection
+            .request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into())
+            .map(|_| connection)
+    })
 }
 
 /// Show a new status, and tell the applet what changed. A signal that

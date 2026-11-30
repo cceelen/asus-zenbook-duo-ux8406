@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tempfile::TempDir;
 use wayland_server::backend::{ClientData, ClientId, DisconnectReason, GlobalId};
@@ -359,23 +359,6 @@ impl Compositor {
     /// Stop the server, as a compositor that ends: each connection closes.
     pub fn kick(&self) {
         lock(&self.world).commands.push(Command::Kick);
-    }
-
-    /// Wait until `done` is true of the fake, at most five seconds.
-    ///
-    /// # Panics
-    ///
-    /// If it does not become true in that time.
-    pub fn wait_for(&self, what: &str, done: impl Fn(&Self) -> bool) {
-        let end = Instant::now() + Duration::from_secs(5);
-
-        while !done(self) {
-            assert!(
-                Instant::now() < end,
-                "the compositor waited in vain: {what}"
-            );
-            std::thread::sleep(Duration::from_millis(5));
-        }
     }
 }
 
