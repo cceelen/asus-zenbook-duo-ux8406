@@ -122,7 +122,7 @@ Requirements:
 | Guard         | UX8406; UX8407 with the setting `model`    | systemd or OpenRC                                        |
 | Second screen | UX8406, UX8407                             | udev                                                     |
 | Keyboard      | the keyboards of the UX8406CA and UX8406MA | Linux 6.11 or later with HID-BPF and BTF, [udev-hid-bpf] |
-| Keys          | UX8406                                     | GNOME Shell 45 or later                                  |
+| Keys          | UX8406, UX8407                             | GNOME Shell 45 or later                                  |
 | Rotation      | any laptop                                 | GNOME Shell 45 or later, iio-sensor-proxy                |
 | KDE keys      | UX8406, UX8407                             | Plasma 6 on Wayland                                      |
 | KDE rotation  | any laptop                                 | Plasma 6.4 or later, iio-sensor-proxy                    |

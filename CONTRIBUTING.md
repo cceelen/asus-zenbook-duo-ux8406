@@ -156,7 +156,7 @@ not loaded by a test, so they are not in it. The same check here:
 ```sh
 node --test --experimental-test-coverage --test-coverage-exclude='**/tests/**' \
     --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 \
-    gnome-keys/tests/layout.test.js gnome-keys/tests/touch.test.js \
+    gnome-keys/tests/brightness.test.js gnome-keys/tests/layout.test.js gnome-keys/tests/machine.test.js gnome-keys/tests/touch.test.js \
     gnome-keys/tests/vectors.test.js gnome-rotation/tests/hold.test.js gnome-rotation/tests/rotation.test.js \
     gnome-rotation/tests/vectors.test.js kde-keys/tests/script.test.js
 ```
@@ -315,7 +315,7 @@ its tests examine.
 | [second-screen/](second-screen/README.md)   | Helper for the lower screen (Rust), udev rule                                                       |
 | [keyboard-bpf/](keyboard-bpf/README.md)     | HID-BPF program for the keyboard (C), hwdb entry                                                    |
 | [keyboard-state/](keyboard-state/README.md) | Helper that keeps the keyboard's light and row mode (Rust), udev rule; part of the keyboard package |
-| [gnome-keys/](gnome-keys/README.md)         | GNOME Shell extension for the display keys and the touchscreens                                     |
+| [gnome-keys/](gnome-keys/README.md)         | GNOME Shell extension for the display keys, the touchscreens and the brightness of the lower screen |
 | [gnome-rotation/](gnome-rotation/README.md) | GNOME Shell extension that turns the screens                                                        |
 | `gnome-common/`                             | Files that the two extensions share                                                                 |
 | [kde-keys/](kde-keys/README.md)             | KDE Plasma program for the lower screen key and the touchscreens (Rust), KWin script                |

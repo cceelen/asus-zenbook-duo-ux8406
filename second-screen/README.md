@@ -22,8 +22,9 @@ For the installation, refer to the [README](../README.md#installation).
 - It copies the brightness of the upper screen to the lower screen.
 - A desktop can keep a brightness of its own for each screen, and put it back
   when a screen returns. Then the two screens differ. In KDE Plasma, the
-  [keys program](../kde-keys/README.md) sets the lower screen through KWin; this
-  is not verified on KWin.
+  [keys program](../kde-keys/README.md) sets the lower screen through KWin; in
+  GNOME, the [keys extension](../gnome-keys/README.md) sets it through GNOME
+  Shell. Neither is verified on the hardware.
 
 `asus-ux8406-second-screen release` gives the lower screen back to the kernel's
 own detection. The packages run it when they are removed.

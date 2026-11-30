@@ -1,9 +1,9 @@
 # gnome-shell-extension-asus-zenbook-duo-ux8406-keys
 
-**A GNOME Shell extension for the ASUS Zenbook Duo UX8406. It gives a function
-to two keys of the keyboard that need the desktop, and gives each touchscreen
-its screen. Enable it one time after the installation; the keys need the
-keyboard package.**
+**A GNOME Shell extension for the ASUS Zenbook Duo UX8406 and UX8407. It gives a
+function to two keys of the keyboard that need the desktop, gives each
+touchscreen its screen, and keeps the brightness of the two screens together.
+Enable it one time after the installation; the keys need the keyboard package.**
 
 ## Keys
 
@@ -14,6 +14,15 @@ keyboard package.**
 
 The package [asus-zenbook-duo-ux8406-keyboard-bpf](../keyboard-bpf/README.md) is
 necessary: it makes the keyboard send these keys, as `XF86Launch9` and `F19`.
+
+## Brightness
+
+The lower screen gets the same place in its brightness range as the upper
+screen, through GNOME Shell. The extension sets it at the start, when the upper
+screen changes, and when a monitor comes back. A change of the lower screen
+alone is set back to that place. The extension does nothing on a GNOME Shell
+that cannot read the brightness of a monitor. This is not verified on the
+hardware: the check is below, in [Test](#test).
 
 ## Touch
 
@@ -45,7 +54,8 @@ again, then enable the extension:
 gnome-extensions enable asus-zenbook-duo-ux8406-keys@cceelen.github.io
 ```
 
-On a machine that is not a UX8406, the extension binds no key and sets nothing.
+On a machine that is not a UX8406 or UX8407, the extension binds no key and sets
+nothing. The UX8407 is not tested.
 
 GNOME Shell 45 to 51 is declared.
 
@@ -55,9 +65,9 @@ GNOME Shell 45 to 51 is declared.
 meson test -C build --suite gnome-keys
 ```
 
-`layout.js` and `touch.js` have the logic and no GNOME imports; `display.js`
-calls `org.gnome.Mutter.DisplayConfig`. For the files that the two extensions
-share, and for an installation from the tree, refer to
+The logic is in the modules without GNOME imports, which the tests load;
+`display.js` calls `org.gnome.Mutter.DisplayConfig`. For the files that the two
+extensions share, and for an installation from the tree, refer to
 [CONTRIBUTING.md](../CONTRIBUTING.md#an-extension-without-a-package).
 
 `tests/verify.js` is a manual check in a GNOME session. It asks Mutter to verify
@@ -65,4 +75,23 @@ the current layout and the layout that the key requests. It applies nothing.
 
 ```sh
 gjs -m tests/verify.js
+```
+
+The brightness needs a manual check in a GNOME session, with the extension
+enabled and the two screens on. In each case, the lower screen must get the
+place of the upper screen one time, and must not flicker:
+
+1. Change the brightness of the upper screen with the keys.
+2. Change the brightness of the lower screen alone, where GNOME Shell has a
+   control for it.
+3. Put the keyboard on the lower screen, change the brightness of the upper
+   screen, and take the keyboard off.
+4. Suspend and resume.
+
+Flicker shows that GNOME Shell and the extension set the value against each
+other. The values of GNOME Shell are in the property `Backlight`:
+
+```sh
+busctl --user get-property org.gnome.Mutter.DisplayConfig \
+  /org/gnome/Mutter/DisplayConfig org.gnome.Mutter.DisplayConfig Backlight
 ```
