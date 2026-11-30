@@ -267,9 +267,10 @@ impl Worker {
 fn work(sensor: &Sensor, backoff: Backoff, jobs: &mpsc::Receiver<Job>, report: &impl Fn(Report)) {
     let mut wish: Option<bool> = None;
     let mut pause = backoff.first;
+    let mut wait = pause;
 
     loop {
-        let due = match jobs.recv_timeout(wish.map_or(IDLE, |_| pause)) {
+        let due = match jobs.recv_timeout(wish.map_or(IDLE, |_| wait)) {
             Ok(Job::Refresh(change)) => {
                 report(Report::State {
                     change,
@@ -298,6 +299,7 @@ fn work(sensor: &Sensor, backoff: Backoff, jobs: &mpsc::Receiver<Job>, report: &
                 }
                 Err(zbus::Error::MethodError(name, ..)) if NO_ANSWER.contains(&name.as_str()) => {
                     warn!("iio-sensor-proxy: no answer, the claim is tried again in {pause:?}");
+                    wait = pause;
                     pause = (pause * 2).min(backoff.last);
                 }
                 Err(error) => {
