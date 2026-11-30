@@ -15,13 +15,13 @@ const fn off() -> Config {
 }
 
 #[rstest]
-#[case::toggle(Command::Toggle, Command::Toggle, "Toggle")]
-#[case::shortcut(Command::Shortcut, Command::Shortcut, "shortcut")]
-#[case::set(Command::SetEnabled(false), Command::SetEnabled(true), "SetEnabled")]
+#[case::toggle(Command::Toggle, Command::Toggle, ["rotation off (Toggle)", "rotation on (Toggle)"])]
+#[case::shortcut(Command::Shortcut, Command::Shortcut, ["rotation off (shortcut)", "rotation on (shortcut)"])]
+#[case::set(Command::SetEnabled(false), Command::SetEnabled(true), ["rotation off (SetEnabled)", "rotation on (SetEnabled)"])]
 fn the_switch_goes_off_and_on_and_the_journal_says_who_asked(
     #[case] first: Command,
     #[case] second: Command,
-    #[case] caller: &str,
+    #[case] lines: [&str; 2],
 ) {
     let mut program = Program::claimed(&UPRIGHT);
 
@@ -31,13 +31,7 @@ fn the_switch_goes_off_and_on_and_the_journal_says_who_asked(
     program.command(showing(&UPRIGHT), second);
     assert!(program.enabled());
     assert_eq!(program.saved(), [Config::default()]);
-    assert_eq!(
-        journal::take(),
-        [
-            format!("rotation off ({caller})"),
-            format!("rotation on ({caller})")
-        ]
-    );
+    assert_eq!(journal::take(), lines);
 }
 
 #[rstest]

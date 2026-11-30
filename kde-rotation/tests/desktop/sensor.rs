@@ -1,15 +1,17 @@
 //! The sensor service.
 
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::mpsc::{self, Receiver};
+use std::thread::JoinHandle;
 
 use asus_ux8406_kde_common::rotation::Orientation;
 use asus_ux8406_kde_fakes::{Bus, Sensor as Fake};
 use asus_ux8406_kde_rotation::desktop::{Desktop, Plasma};
 use asus_ux8406_kde_rotation::sensor::{
-    Backoff, Change, Report, Sensor, Service, Snapshot, Worker, to_program,
+    Backoff, Change, Job, Report, Sensor, Service, Snapshot, Worker, to_program,
 };
 use asus_ux8406_kde_rotation::service::Command;
+use zbus::blocking::Connection;
 
 use crate::close;
 
@@ -72,76 +74,104 @@ fn each_change_of_the_service_is_told() {
         thread.join().expect("the end");
     }
 
-    let told: Vec<Change> = changes.iter().collect();
-    let count = |wanted| told.iter().filter(|change| **change == wanted).count();
+    let mut told: Vec<Change> = changes.iter().collect();
 
-    assert_eq!((count(Change::Property), count(Change::Owner)), (2, 1));
+    // Each of the two threads tells its changes: their order is not given.
+    told.sort_by_key(|change| *change == Change::Owner);
+    assert_eq!(told, [Change::Property, Change::Property, Change::Owner]);
 }
 
 #[test]
-fn changes_that_cannot_be_followed_are_an_error() {
+fn changes_that_cannot_be_followed_are_an_error_and_start_no_worker() {
     let bus = Bus::with_match_rules(1);
+    let (sender, reports) = mpsc::channel();
+    let worker = Worker::spawn(Sensor::on(bus.connect()), Backoff::DEFAULT, move |report| {
+        sender.send(report).expect("sent");
+    });
 
-    assert!(Worker::spawn(&Sensor::on(bus.connect()), Backoff::DEFAULT, |_| {}).is_err());
+    assert!(worker.is_err());
+    // No one can report any more.
+    assert_eq!(reports.try_recv(), Err(mpsc::TryRecvError::Disconnected));
 }
 
-/// What the program is told, once no one asks any more.
-fn told(ask: impl FnOnce(Worker)) -> (Vec<Report>, (u32, u32)) {
+/// A worker, the fake service, and the reports.
+struct Started {
+    _bus: Bus,
+    connection: Connection,
+    fake: Fake,
+    worker: Worker,
+    threads: Vec<JoinHandle<()>>,
+    reports: Receiver<Report>,
+}
+
+fn started() -> Started {
     let bus = Bus::new();
+    let connection = bus.connect();
     let fake = Fake::new(bus.address(), "left-up");
     let (sender, reports) = mpsc::channel();
-    let (worker, thread) =
-        Worker::start(Sensor::on(bus.connect()), Backoff::DEFAULT, move |report| {
+    let (worker, threads) = Worker::spawn(
+        Sensor::on(connection.clone()),
+        Backoff::DEFAULT,
+        move |report| {
             sender.send(report).expect("sent");
-        });
+        },
+    )
+    .expect("worker");
 
-    ask(worker);
-    thread.join().expect("the end");
-    (reports.iter().collect(), fake.claims())
-}
-
-const fn state(change: Change) -> Report {
-    Report::State {
-        change,
-        snapshot: snapshot(true, Orientation::LeftUp),
+    Started {
+        _bus: bus,
+        connection,
+        fake,
+        worker,
+        threads,
+        reports,
     }
 }
 
-/// The program asks through the desktop.
-#[test]
-fn the_worker_does_its_jobs() {
-    let bus = Bus::new();
-
-    assert_eq!(
-        told(|worker| {
-            let desktop = Plasma {
-                bus: bus.connect(),
-                sensor: Some(worker),
-                path: PathBuf::new(),
-            };
-
-            desktop.refresh(Change::Owner);
-            desktop.claim(true);
-            desktop.claim(false);
-        }),
-        (
-            vec![
-                state(Change::Owner),
-                Report::Claimed(true),
-                state(Change::Property),
-                Report::Claimed(false),
-                state(Change::Property),
-            ],
-            (1, 1)
-        )
-    );
+/// What made the worker report, in the order of the reports.
+fn changes(reports: &Receiver<Report>) -> Vec<Change> {
+    reports
+        .iter()
+        .filter_map(|report| match report {
+            Report::State { change, .. } => Some(change),
+            Report::Claimed(_) => None,
+        })
+        .collect()
 }
 
 #[test]
-fn the_worker_looks_at_a_change() {
+fn a_turn_of_the_laptop_makes_the_worker_report() {
+    let started = started();
+
+    started.fake.turn("right-up");
+    close(&started.connection, &started.fake.connection());
+    drop(started.worker);
+    for thread in started.threads {
+        thread.join().expect("the end");
+    }
+    assert_eq!(changes(&started.reports), [Change::Property]);
+}
+
+#[test]
+fn the_program_asks_through_the_desktop() {
+    let bus = Bus::new();
+    let (sender, jobs) = mpsc::channel();
+    let desktop = Plasma {
+        bus: bus.connect(),
+        sensor: Some(Worker::from(sender)),
+        path: PathBuf::new(),
+    };
+
+    desktop.refresh(Change::Owner);
+    desktop.claim(true);
+    desktop.claim(false);
     assert_eq!(
-        told(|worker| worker.follower()(Change::Property)),
-        (vec![state(Change::Property)], (0, 0))
+        jobs.try_iter().collect::<Vec<_>>(),
+        [
+            Job::Refresh(Change::Owner),
+            Job::Claim(true),
+            Job::Claim(false)
+        ]
     );
 }
 

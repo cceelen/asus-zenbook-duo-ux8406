@@ -113,6 +113,12 @@ fn the_clock_tells_when_to_come_again() {
 
     program.turn();
     assert!(program.rotation.tick(&mut program.session).is_some());
+}
+
+#[test]
+fn it_is_done_after_quit() {
+    let mut program = Program::new(Style::Registry);
+
     assert!(!program.rotation.done());
     program.command(Command::Quit);
     assert!(program.rotation.done());

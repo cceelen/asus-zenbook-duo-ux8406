@@ -19,12 +19,8 @@ mockall::mock! {
     }
 }
 
-#[rstest]
-#[case(true, true)]
-#[case(true, false)]
-#[case(false, true)]
-#[case(false, false)]
-fn a_program_that_does_not_end_is_said(#[case] released: bool, #[case] ended: bool) {
+/// The program of the session, whose end is waited for.
+fn waited_for(released: bool, ended: bool) -> Vec<String> {
     let mut program = MockProgram::new();
 
     journal::start();
@@ -40,17 +36,36 @@ fn a_program_that_does_not_end_is_said(#[case] released: bool, #[case] ended: bo
         .once()
         .return_const(ended);
     quit(&program);
+    journal::take()
+}
 
-    let line = format!(
-        "the program of the session did not end within 5 s (name free: {released}, process gone: {ended})"
-    );
-    let lines = if released && ended {
-        vec![]
-    } else {
-        vec![line]
-    };
+#[test]
+fn a_program_that_ends_is_not_said() {
+    assert_eq!(waited_for(true, true), Vec::<String>::new());
+}
 
-    assert_eq!(journal::take(), lines);
+#[rstest]
+#[case::the_process(
+    true,
+    false,
+    "the program of the session did not end within 5 s (name free: true, process gone: false)"
+)]
+#[case::the_name(
+    false,
+    true,
+    "the program of the session did not end within 5 s (name free: false, process gone: true)"
+)]
+#[case::both(
+    false,
+    false,
+    "the program of the session did not end within 5 s (name free: false, process gone: false)"
+)]
+fn a_program_that_does_not_end_is_said(
+    #[case] released: bool,
+    #[case] ended: bool,
+    #[case] line: &str,
+) {
+    assert_eq!(waited_for(released, ended), [line]);
 }
 
 #[test]

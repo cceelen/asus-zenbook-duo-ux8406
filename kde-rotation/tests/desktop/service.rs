@@ -9,7 +9,6 @@ use asus_ux8406_kde_fakes::Bus;
 use asus_ux8406_kde_rotation::desktop::{Desktop, Plasma};
 use asus_ux8406_kde_rotation::service::{Command, NAME, PATH, Status, serve};
 use calloop::channel::{Channel, channel};
-use rstest::rstest;
 use zbus::blocking::Connection;
 use zbus::blocking::connection::Builder;
 use zbus::zvariant::OwnedValue;
@@ -191,22 +190,24 @@ fn the_calls_become_commands() {
     );
 }
 
-#[rstest]
-#[case::turn("Turn", &["sideways"], "no direction: sideways")]
-#[case::screen("TurnScreen", &["eDP-2", "sideways"], "no orientation: sideways")]
-fn a_text_that_is_none_is_refused(
-    #[case] method: &str,
-    #[case] body: &[&str],
-    #[case] reason: &str,
-) {
+/// The error of a call that gives no command.
+fn refused<B>(method: &str, body: &B) -> String
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+{
     let served = served();
-    let error = match body {
-        [direction] => served.call(method, &(direction,)),
-        [connector, orientation] => served.call(method, &(connector, orientation)),
-        _ => Ok(()),
-    }
-    .expect_err("refused");
+    let error = served.call(method, body).expect_err("refused");
 
-    assert!(error.to_string().contains(reason), "{error}");
     assert!(served.commands.try_recv().is_err());
+    error.to_string()
+}
+
+#[test]
+fn a_direction_that_is_none_is_refused() {
+    assert!(refused("Turn", &("sideways",)).contains("no direction: sideways"));
+}
+
+#[test]
+fn an_orientation_that_is_none_is_refused() {
+    assert!(refused("TurnScreen", &("eDP-2", "sideways")).contains("no orientation: sideways"));
 }

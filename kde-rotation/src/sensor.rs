@@ -299,23 +299,15 @@ pub struct Worker {
     jobs: mpsc::Sender<Job>,
 }
 
-impl Worker {
-    /// Start the thread. It ends when no one can ask any more.
-    pub fn start(
-        sensor: impl Service + Send + 'static,
-        backoff: Backoff,
-        report: impl FnMut(Report) + Send + 'static,
-    ) -> (Self, JoinHandle<()>) {
-        let (jobs, received) = mpsc::channel();
-
-        (
-            Self { jobs },
-            std::thread::spawn(move || work(&sensor, backoff, &received, report)),
-        )
+impl From<mpsc::Sender<Job>> for Worker {
+    fn from(jobs: mpsc::Sender<Job>) -> Self {
+        Self { jobs }
     }
+}
 
+impl Worker {
     /// What makes the worker look and report at a change of the service.
-    pub fn follower(&self) -> impl Fn(Change) + Send + Clone + use<> {
+    fn follower(&self) -> impl Fn(Change) + Send + Clone + use<> {
         let jobs = self.jobs.clone();
 
         move |change| {
@@ -324,20 +316,28 @@ impl Worker {
         }
     }
 
-    /// Start the thread, and follow the changes at the service: each one
-    /// makes the worker look and report.
+    /// Follow the changes at the service, and start the thread: each change
+    /// makes the worker look and report. The threads come with it: those of
+    /// the changes end with the connection, and that of the worker, the last
+    /// one, ends when no one can ask any more.
     ///
     /// # Errors
     ///
     /// The changes cannot be followed.
     pub fn spawn(
-        sensor: &Sensor,
+        sensor: Sensor,
         backoff: Backoff,
         report: impl FnMut(Report) + Send + 'static,
-    ) -> zbus::Result<Self> {
-        let (worker, _) = Self::start(sensor.clone(), backoff, report);
+    ) -> zbus::Result<(Self, Vec<JoinHandle<()>>)> {
+        let (jobs, received) = mpsc::channel();
+        let worker = Self::from(jobs);
 
-        sensor.on_change(worker.follower()).map(|_| worker)
+        sensor.on_change(worker.follower()).map(|mut threads| {
+            threads.push(std::thread::spawn(move || {
+                work(&sensor, backoff, &received, report);
+            }));
+            (worker, threads)
+        })
     }
 
     /// Look at the service, and report.
