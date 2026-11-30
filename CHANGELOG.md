@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.11.0](https://github.com/cceelen/asus-zenbook-duo-ux8406/compare/v0.10.0...v0.11.0) (2026-11-30)
+
+
+### Features
+
+* operate the second screen and KDE keys on the UX8407 ([a153578](https://github.com/cceelen/asus-zenbook-duo-ux8406/commit/a15357834bf444df0b72e30815291378506f4f1d))
+
+
+### Bug Fixes
+
+* **kde:** correct the brightness of the lower panel at start and after a change of it alone ([68d404a](https://github.com/cceelen/asus-zenbook-duo-ux8406/commit/68d404ac051158e404a4bb3c962d48eede2469f8))
+* **kde:** keep the brightness of the lower panel through KWin ([a3acbe1](https://github.com/cceelen/asus-zenbook-duo-ux8406/commit/a3acbe1f68db570932ffcb9518f8f7b6bb1bd0fb))
+* **keys:** keep the brightness of the lower panel through GNOME Shell ([9e46063](https://github.com/cceelen/asus-zenbook-duo-ux8406/commit/9e46063c0eb3bfbd107dede62147e5a0f51260a5))
+
 ## [0.10.0](https://github.com/cceelen/asus-zenbook-duo-ux8406/compare/v0.9.1...v0.10.0) (2026-11-20)
 
 
