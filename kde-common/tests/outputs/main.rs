@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 
 use asus_ux8406_kde_common::output::{Event, Session};
 use asus_ux8406_kde_fakes::{Compositor, Output, Style};
-use wayland_client::Connection;
 
 /// The upper panel.
 const UPPER: &str = "eDP-1";
@@ -35,9 +34,7 @@ fn panels() -> Vec<Output> {
 
 /// A client of the compositor.
 fn session(compositor: &Compositor) -> Session {
-    let stream = UnixStream::connect(compositor.socket()).expect("socket");
-
-    Session::with(Connection::from_socket(stream).expect("connection")).expect("session")
+    Session::with(compositor.connect()).expect("session")
 }
 
 /// Read events until `done` is true of the session, at most five seconds.

@@ -17,7 +17,8 @@ output management. It is part of the programs and installs nothing.**
 
 The GNOME extensions keep their JavaScript. Where the two cannot be the same
 (the mutter D-Bus data, the GNOME Shell objects), each desktop has its own code;
-the logic on plain data is the same in both.
+the logic on plain data is the same in both, but for the brightness: KWin has
+one scale for all screens, and GNOME Shell has a range for each screen.
 
 ## The shared cases
 

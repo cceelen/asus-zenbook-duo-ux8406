@@ -160,6 +160,8 @@ meson test -C build --suite plasma-builtin-screen-rotation
   built-in screen, `Quit`), KWin's policy (set to never, kept, set again, an old
   KWin), `restore`, and the ends (no configuration directory, a bad file, no
   Wayland, not KWin, no bus, a second instance, the end of KWin, SIGTERM).
+- `tests/handler/` calls the logic directly, and examines what a change of the
+  screens does before and after `Quit`.
 - `applet` checks the metadata of the applet and that its QML uses the names of
   the program's service.
 

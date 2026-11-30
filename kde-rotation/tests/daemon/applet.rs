@@ -3,7 +3,7 @@
 
 use asus_ux8406_kde_fakes::Output;
 
-use crate::{LOWER, Session, UPPER, panels};
+use crate::{Session, UPPER, panels};
 
 fn flag(session: &Session, name: &str) -> bool {
     bool::try_from(session.property(name)).expect("flag")
@@ -134,22 +134,4 @@ fn the_applet_can_end_the_program() {
     let (status, _) = program.end();
 
     assert!(status.success());
-}
-
-#[test]
-fn after_quit_the_program_changes_no_policy() {
-    let session = Session::new(panels(), Some("normal"));
-    let program = session.start();
-
-    program.wait_for("never", || session.compositor.output(LOWER).policy == 0);
-    // The program can end before the answer is sent.
-    let _ = session.call("Quit", &());
-    session.compositor.set_policy(UPPER, 2);
-    session.compositor.set_policy(LOWER, 2);
-
-    let (status, log) = program.end();
-
-    assert!(status.success());
-    assert_eq!(session.compositor.output(UPPER).policy, 2, "{log:?}");
-    assert_eq!(session.compositor.output(LOWER).policy, 2, "{log:?}");
 }

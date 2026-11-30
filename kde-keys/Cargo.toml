@@ -20,6 +20,7 @@ asus-ux8406-kde-fakes = { path = "../kde-fakes" }
 assert_fs = "1"
 rstest = "0.28"
 rustix = { version = "1", features = ["process"] }
+mockall = "0.15"
 
 [lints]
 workspace = true
