@@ -30,6 +30,7 @@ pub use cli::{Action, Cli};
 use rotation::Rotation;
 use sensor::{Backoff, Sensor, Worker};
 use service::Command;
+use zbus::message::{Flags, Message};
 
 /// Why the program stopped.
 #[derive(Debug, thiserror::Error)]
@@ -164,8 +165,7 @@ fn name_changes(bus: &zbus::blocking::Connection) -> zbus::Result<zbus::blocking
 }
 
 /// Stop the program of this session, if it runs, and wait until its name
-/// is free and its process has ended, each at most [`QUIT_PATIENCE`]. The
-/// program can end before it answers `Quit`: the answer does not matter.
+/// is free and its process has ended, each at most [`QUIT_PATIENCE`].
 fn quit_running() {
     let Ok(bus) = zbus::blocking::Connection::session() else {
         return;
@@ -178,14 +178,15 @@ fn quit_running() {
             })
             .ok();
 
-        // The program can end before it answers: the answer does not matter.
-        let _ = bus.call_method(
-            Some(service::NAME),
-            service::PATH,
-            Some(service::NAME),
-            "Quit",
-            &(),
-        );
+        // No answer is asked for: a program that hangs gives none. A call that
+        // cannot be sent is seen as a name that stays.
+        let _: zbus::Result<()> = Message::method_call(service::PATH, "Quit")
+            .and_then(|call| call.destination(service::NAME))
+            .and_then(|call| call.interface(service::NAME))
+            .and_then(|call| call.with_flags(Flags::NoReplyExpected))
+            .and_then(|call| call.build(&()))
+            .and_then(|call| bus.send(&call));
+
         std::thread::spawn(move || {
             // Without the messages the wait for the name is over at once.
             // A message that cannot be read is not the release of the name.
