@@ -166,7 +166,9 @@ impl Sensor {
 
                 rule.and_then(|rule| MessageIterator::for_match_rule(rule, &self.connection, None))
                     .map(|messages| {
-                        std::thread::spawn(move || messages.for_each(|_| changed(change)));
+                        std::thread::spawn(move || {
+                            messages.flatten().for_each(|_| changed(change));
+                        });
                     })
             })
     }
