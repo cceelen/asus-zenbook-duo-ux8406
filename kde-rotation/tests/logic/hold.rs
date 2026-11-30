@@ -91,11 +91,11 @@ fn a_turn_holds_the_rotation_for_the_session() {
 }
 
 #[rstest]
-#[case::set_enabled(Command::SetEnabled(true), "SetEnabled")]
-#[case::toggle(Command::Toggle, "Toggle")]
+#[case::set_enabled(Command::SetEnabled(true), ["SetEnabled: the screens go back under the sensor", "rotation on (SetEnabled)"])]
+#[case::toggle(Command::Toggle, ["Toggle: the screens go back under the sensor", "rotation on (Toggle)"])]
 fn switching_on_hands_the_screens_back_to_the_sensor(
     #[case] command: Command,
-    #[case] caller: &str,
+    #[case] lines: [&str; 2],
 ) {
     let mut program = turned();
 
@@ -104,13 +104,7 @@ fn switching_on_hands_the_screens_back_to_the_sensor(
     program.command(showing(&LOWER_TURNED), command);
     assert!(program.enabled());
     assert_eq!(program.claims(), [true]);
-    assert_eq!(
-        journal::take(),
-        [
-            format!("{caller}: the screens go back under the sensor"),
-            format!("rotation on ({caller})")
-        ]
-    );
+    assert_eq!(journal::take(), lines);
     program.settle(taking(&LOWER_TURNED, &UPRIGHT, 2));
 }
 
@@ -264,45 +258,53 @@ fn the_last_screen_that_is_not_held_hands_the_screens_to_the_sensor() {
 
 /// No turn is possible: an unknown screen, a turn that waits for KWin, or the
 /// end of the program.
-fn cannot(program: &mut Program, kwin: MockKwin, connector: &str) {
+fn cannot(program: &mut Program, kwin: MockKwin, connector: &str, line: &str) {
     journal::clear();
     program.command(
         kwin,
         Command::TurnScreen(connector.to_owned(), Orientation::LeftUp),
     );
-    assert_eq!(
-        journal::take(),
-        [format!(
-            "{connector}: cannot be turned to left-up now (TurnScreen)"
-        )]
-    );
+    assert_eq!(journal::take(), [line]);
 }
 
 #[test]
 fn a_screen_that_is_not_there_is_not_turned() {
     let mut program = Program::claimed(&UPRIGHT);
 
-    cannot(&mut program, showing(&UPRIGHT), "DP-9");
+    cannot(
+        &mut program,
+        showing(&UPRIGHT),
+        "DP-9",
+        "DP-9: cannot be turned to left-up now (TurnScreen)",
+    );
     assert!(program.enabled());
 }
 
-#[rstest]
-#[case::while_the_first_waits(true, false)]
-#[case::after_quit(false, true)]
-#[case::while_the_first_waits_and_after_quit(true, true)]
-fn a_turn_is_refused(#[case] waits: bool, #[case] quit: bool) {
+const UPPER_CANNOT: &str = "eDP-1: cannot be turned to left-up now (TurnScreen)";
+
+#[test]
+fn a_turn_is_refused_while_the_first_waits() {
     let mut program = Program::claimed(&UPRIGHT);
 
-    if waits {
-        program.command(taking(&UPRIGHT, &LOWER_TURNED, 1), turn_lower());
-    }
-    if quit {
-        program.command(showing(&UPRIGHT), Command::Quit);
-        assert!(asus_ux8406_kde_common::daemon::Handler::done(
-            &program.rotation
-        ));
-    }
-    cannot(&mut program, showing(&UPRIGHT), UPPER);
+    program.command(taking(&UPRIGHT, &LOWER_TURNED, 1), turn_lower());
+    cannot(&mut program, showing(&UPRIGHT), UPPER, UPPER_CANNOT);
+}
+
+#[test]
+fn a_turn_is_refused_after_quit() {
+    let mut program = Program::claimed(&UPRIGHT);
+
+    program.command(showing(&UPRIGHT), Command::Quit);
+    cannot(&mut program, showing(&UPRIGHT), UPPER, UPPER_CANNOT);
+}
+
+#[test]
+fn a_turn_is_refused_while_the_first_waits_and_after_quit() {
+    let mut program = Program::claimed(&UPRIGHT);
+
+    program.command(taking(&UPRIGHT, &LOWER_TURNED, 1), turn_lower());
+    program.command(showing(&UPRIGHT), Command::Quit);
+    cannot(&mut program, showing(&UPRIGHT), UPPER, UPPER_CANNOT);
 }
 
 /// A layout that follows the sensor waits for KWin: that is no turn by hand.

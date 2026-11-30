@@ -9,15 +9,19 @@ use rstest::rstest;
 use std::time::Duration;
 
 use crate::{
-    BOTTOM_UP, LEFT_UP, LOWER, Place, Program, RIGHT_UP, UPPER, UPRIGHT, changed, journal, refused,
-    report, showing, taking, turn_lower,
+    BOTTOM_UP, LEFT_UP, LOWER, LOWER_TURNED, Place, Program, RIGHT_UP, UPPER, UPRIGHT, changed,
+    journal, refused, report, showing, taking, turn_lower,
 };
 
 #[rstest]
-#[case::left_up(Orientation::LeftUp, LEFT_UP)]
-#[case::right_up(Orientation::RightUp, RIGHT_UP)]
-#[case::bottom_up(Orientation::BottomUp, BOTTOM_UP)]
-fn the_screens_follow_and_come_back(#[case] to: Orientation, #[case] turned: [Place; 2]) {
+#[case::left_up(Orientation::LeftUp, LEFT_UP, "turned to left-up")]
+#[case::right_up(Orientation::RightUp, RIGHT_UP, "turned to right-up")]
+#[case::bottom_up(Orientation::BottomUp, BOTTOM_UP, "turned to bottom-up")]
+fn the_screens_follow_and_come_back(
+    #[case] to: Orientation,
+    #[case] turned: [Place; 2],
+    #[case] line: &str,
+) {
     let mut program = Program::claimed(&UPRIGHT);
 
     program.sensor(&UPRIGHT, to);
@@ -25,13 +29,7 @@ fn the_screens_follow_and_come_back(#[case] to: Orientation, #[case] turned: [Pl
     program.outputs(showing(&turned), vec![Event::Changed, Event::Applied(1)]);
     program.sensor(&turned, Orientation::Normal);
     program.settle(taking(&turned, &UPRIGHT, 2));
-    assert_eq!(
-        journal::take(),
-        [
-            format!("turned to {}", to.as_str()),
-            "turned to normal".to_owned()
-        ]
-    );
+    assert_eq!(journal::take(), [line, "turned to normal"]);
 }
 
 #[test]
@@ -204,19 +202,26 @@ fn after_quit_the_screens_follow_no_more() {
     program.settle(showing(&UPRIGHT));
 }
 
-/// KWin shows the turn already, and its answer comes later: the buttons still
-/// have the orientation from before.
-#[rstest]
-#[case::held(false)]
-#[case::held_and_after_quit(true)]
-fn the_buttons_do_not_undo_a_turn_by_hand(#[case] quit: bool) {
+/// The lower screen was turned by hand. KWin shows it already, and its answer
+/// comes later: the buttons still have the orientation from before.
+fn turned_by_hand() -> Program {
     let mut program = Program::new(&UPRIGHT);
 
-    program.command(taking(&UPRIGHT, &crate::LOWER_TURNED, 1), turn_lower());
-    if quit {
-        program.command(showing(&UPRIGHT), Command::Quit);
-    }
-    program.settle(showing(&crate::LOWER_TURNED));
+    program.command(taking(&UPRIGHT, &LOWER_TURNED, 1), turn_lower());
+    program
+}
+
+#[test]
+fn the_buttons_do_not_undo_a_turn_by_hand() {
+    turned_by_hand().settle(showing(&LOWER_TURNED));
+}
+
+#[test]
+fn the_buttons_do_not_undo_a_turn_by_hand_after_quit() {
+    let mut program = turned_by_hand();
+
+    program.command(showing(&LOWER_TURNED), Command::Quit);
+    program.settle(showing(&LOWER_TURNED));
 }
 
 #[test]

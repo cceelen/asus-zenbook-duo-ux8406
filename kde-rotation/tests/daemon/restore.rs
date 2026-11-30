@@ -2,6 +2,7 @@
 //! the package is removed.
 
 use asus_ux8406_kde_fakes::{Program, Style, program};
+use asus_ux8406_kde_rotation::restore::Running;
 
 use crate::{LOWER, PROGRAM, Session, UPPER, panels};
 
@@ -32,6 +33,12 @@ fn restore_ends_the_program_and_gives_the_policies_back() {
     let (code, log) = restore(&session);
 
     assert_eq!(code, Some(0), "{log:?}");
+    // No program has the name any more, and `restore` waited for its process.
+    assert_eq!(session.bus.connect().process(), None);
+    assert!(
+        !log.iter().any(|line| line.contains("did not end within")),
+        "{log:?}"
+    );
     assert!(program.stop().0.success());
     assert_eq!(session.compositor.output(UPPER).policy, 1);
     assert_eq!(session.compositor.output(LOWER).policy, 2);

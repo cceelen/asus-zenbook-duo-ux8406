@@ -158,6 +158,8 @@ meson test -C build --suite plasma-builtin-screen-rotation
   kglobalacceld and to the session bus, against the fakes on a private bus
   (`kde-fakes/`).
 - `tests/daemon/` examines the program from its start to its end, and `restore`.
+- `tests/whole/` examines the program with the fake sensor service: both reach
+  each other.
 - No test sleeps, and no test looks again and again until something is true.
 - `applet` checks the metadata of the applet and that its QML uses the names of
   the program's service.

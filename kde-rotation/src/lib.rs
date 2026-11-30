@@ -68,7 +68,8 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
 /// commands. None without a system bus.
 fn sensor(sender: &calloop::channel::Sender<Command>) -> Option<Worker> {
     Sensor::connect()
-        .and_then(|sensor| Worker::spawn(&sensor, Backoff::DEFAULT, to_program(sender.clone())))
+        .and_then(|sensor| Worker::spawn(sensor, Backoff::DEFAULT, to_program(sender.clone())))
+        .map(|(worker, _)| worker)
         .inspect_err(|error| warn!("no orientation sensor: system bus: {error}"))
         .ok()
 }
