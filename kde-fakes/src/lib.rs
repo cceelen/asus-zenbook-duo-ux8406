@@ -6,6 +6,7 @@ pub mod accel;
 pub mod bus;
 pub mod compositor;
 pub mod input;
+pub mod journal;
 pub mod program;
 pub mod protocol;
 pub mod sensor;

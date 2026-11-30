@@ -17,7 +17,6 @@
 //!   `Toggle` hand all screens back to the sensor. When the monitors change,
 //!   each held screen that is there is turned again.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -31,11 +30,11 @@ use asus_ux8406_kde_common::rotation::{
     screens, turn_one, turned, upright_after,
 };
 use log::{info, warn};
-use zbus::blocking::Connection;
 
-use crate::config::{self, Config};
-use crate::sensor::{Change, Report, Worker};
-use crate::service::{self, Command, Status};
+use crate::config::Config;
+use crate::desktop::{Desktop, Kwin};
+use crate::sensor::{Change, Report};
+use crate::service::{Command, Status};
 
 /// The laptop must hold an orientation this long before the screens follow.
 pub const SETTLE: Duration = Duration::from_millis(700);
@@ -75,10 +74,8 @@ struct Pending {
 }
 
 /// The state of the program.
-pub struct Rotation {
-    bus: Connection,
-    sensor: Option<Worker>,
-    path: PathBuf,
+pub struct Rotation<D> {
+    desktop: D,
     config: Config,
     accelerometer: Accelerometer,
     /// The orientation that the buttons turned the screens to.
@@ -103,23 +100,19 @@ pub struct Rotation {
     stopping: Arc<AtomicBool>,
 }
 
-impl Rotation {
-    /// The program, with its configuration, its service and the sensor (none
-    /// without a system bus), and the flag that the service sets at `Quit`.
+impl<D: Desktop> Rotation<D> {
+    /// The program, with its configuration and the flag that the service sets
+    /// at `Quit`.
     /// It sets KWin's policies, claims the
     /// accelerometer if it can, and follows the orientation soon.
     pub fn new(
-        session: &mut Session,
-        bus: Connection,
-        sensor: Option<Worker>,
-        path: PathBuf,
+        kwin: &mut impl Kwin,
+        desktop: D,
         config: Config,
         stopping: Arc<AtomicBool>,
     ) -> Self {
         let mut rotation = Self {
-            bus,
-            sensor,
-            path,
+            desktop,
             config,
             accelerometer: Accelerometer {
                 present: false,
@@ -138,10 +131,8 @@ impl Rotation {
             stopping,
         };
 
-        rotation.changed(session);
-        if let Some(sensor) = &rotation.sensor {
-            sensor.refresh(Change::Owner);
-        }
+        rotation.changed(kwin);
+        rotation.desktop.refresh(Change::Owner);
         rotation
     }
 
@@ -175,7 +166,7 @@ impl Rotation {
     }
 
     /// Do what the hold asks.
-    fn act(&mut self, session: &mut Session, actions: Vec<Action>) {
+    fn act(&mut self, kwin: &mut impl Kwin, actions: Vec<Action>) {
         let mut again = None;
 
         for action in actions {
@@ -196,7 +187,7 @@ impl Rotation {
         // One turn at a time: the next one starts from the layout that this
         // one makes, which comes with the next change of the monitors.
         if let Some((connector, orientation)) = again.filter(|_| !self.turning()) {
-            self.turn_again(session, &connector, orientation);
+            self.turn_again(kwin, &connector, orientation);
         }
     }
 
@@ -220,14 +211,14 @@ impl Rotation {
 
     /// The switch: off when the screens follow the sensor, else on again, and
     /// all screens go back under the sensor.
-    fn switch(&mut self, session: &mut Session, caller: &str) {
+    fn switch(&mut self, kwin: &mut impl Kwin, caller: &str) {
         let before = self.enabled();
         let held = self.hold.active();
         let actions = self.hold.handle(HoldEvent::Switch {
             locked: !self.config.enabled,
         });
 
-        self.act(session, actions);
+        self.act(kwin, actions);
         if held {
             info!("{caller}: the screens go back under the sensor");
         }
@@ -235,16 +226,16 @@ impl Rotation {
     }
 
     /// Follow the orientation of the laptop, or not, and say who asked.
-    fn set_enabled(&mut self, session: &mut Session, enabled: bool, caller: &str) {
+    fn set_enabled(&mut self, kwin: &mut impl Kwin, enabled: bool, caller: &str) {
         if enabled != self.enabled() {
-            self.switch(session, caller);
+            self.switch(kwin, caller);
         }
     }
 
     /// Turn one screen by hand. The screens are on hold from then on.
-    fn turn_screen(&mut self, session: &mut Session, connector: &str, orientation: Orientation) {
+    fn turn_screen(&mut self, kwin: &mut impl Kwin, connector: &str, orientation: Orientation) {
         let before = self.enabled();
-        let state = session.outputs.state();
+        let state = kwin.state();
         let stopping = self.stopping();
         let busy = stopping | self.turning();
         let layout = turn_one(&state, connector, orientation).filter(|_| !busy);
@@ -259,7 +250,7 @@ impl Rotation {
                 "{connector}: turned to {} by hand (TurnScreen)",
                 orientation.as_str()
             );
-            self.apply_turn(session, &state, &layout, Purpose::Manual);
+            self.apply_turn(kwin, &state, &layout, Purpose::Manual);
             self.shown(before, "TurnScreen");
         } else {
             warn!(
@@ -270,8 +261,8 @@ impl Rotation {
     }
 
     /// A held screen is turned again after the monitors changed.
-    fn turn_again(&mut self, session: &mut Session, connector: &str, orientation: Orientation) {
-        let state = session.outputs.state();
+    fn turn_again(&mut self, kwin: &mut impl Kwin, connector: &str, orientation: Orientation) {
+        let state = kwin.state();
         let stopping = self.stopping();
 
         turn_one(&state, connector, orientation)
@@ -282,18 +273,13 @@ impl Rotation {
                     "{connector}: turned to {} again (the monitors changed)",
                     orientation.as_str()
                 );
-                self.apply_turn(
-                    session,
-                    &state,
-                    &layout,
-                    Purpose::Again(connector.to_owned()),
-                );
+                self.apply_turn(kwin, &state, &layout, Purpose::Again(connector.to_owned()));
             });
     }
 
     fn apply_turn(
         &mut self,
-        session: &mut Session,
+        kwin: &mut impl Kwin,
         state: &State,
         layout: &[Monitor],
         purpose: Purpose,
@@ -305,7 +291,7 @@ impl Rotation {
         let now = orientation_of(&after);
 
         self.pending.push(Pending {
-            number: session.apply(layout),
+            number: kwin.apply(layout),
             purpose,
             upright: upright_after(
                 state,
@@ -317,21 +303,21 @@ impl Rotation {
     }
 
     fn publish(&self) {
-        service::publish(&self.bus, self.status());
+        self.desktop.publish(self.status());
     }
 
     fn save(&self) {
-        if let Err(error) = config::save(&self.path, &self.config) {
+        if let Err(error) = self.desktop.save(&self.config) {
             warn!("{error}");
         }
     }
 
     /// The outputs changed: KWin's policies, the control, the screens, and
     /// the layout soon, or the held screens turned again.
-    fn changed(&mut self, session: &mut Session) {
-        let state = session.outputs.state();
+    fn changed(&mut self, kwin: &mut impl Kwin) {
+        let state = kwin.state();
 
-        self.never(session);
+        self.never(kwin);
         self.builtin = !state.builtin.is_empty();
         self.manual = self.manual.or_else(|| orientation_of(&state));
         self.screens = screens(&state);
@@ -340,16 +326,15 @@ impl Rotation {
             screens: self.screens.clone(),
         });
 
-        self.act(session, actions);
+        self.act(kwin, actions);
         self.publish();
     }
 
     /// Set KWin's auto-rotate policy to `never` where it is another one,
     /// and keep the one from before.
-    fn never(&mut self, session: &mut Session) {
+    fn never(&mut self, kwin: &mut impl Kwin) {
         let stopping = self.stopping();
-        let others: Vec<(String, Policy)> = session
-            .outputs
+        let others: Vec<(String, Policy)> = kwin
             .policies()
             .into_iter()
             .filter(|(_, policy)| *policy != Policy::Never && !stopping)
@@ -375,16 +360,16 @@ impl Rotation {
             .collect();
 
         // None: a KWin without the setting, where there is nothing to set.
-        self.policies.extend(session.set_policies(&never));
+        self.policies.extend(kwin.set_policies(&never));
     }
 
     fn settle_soon(&mut self) {
-        self.settle = Some(Instant::now() + SETTLE);
+        self.settle = Some(self.desktop.now() + SETTLE);
     }
 
     /// The worker reports on the sensor service. After a new start of the
     /// service, the claim is gone.
-    fn sensor_report(&mut self, session: &mut Session, report: Report) {
+    fn sensor_report(&mut self, kwin: &mut impl Kwin, report: Report) {
         match report {
             Report::State { change, snapshot } => {
                 if change == Change::Owner {
@@ -401,7 +386,7 @@ impl Rotation {
 
         let actions = self.hold.handle(HoldEvent::Sensor);
 
-        self.act(session, actions);
+        self.act(kwin, actions);
     }
 
     /// Ask the worker for a claim while the screens follow the sensor, and
@@ -412,7 +397,7 @@ impl Rotation {
 
         if wanted != self.accelerometer.asked {
             self.accelerometer.asked = wanted;
-            self.sensor.iter().for_each(|sensor| sensor.claim(wanted));
+            self.desktop.claim(wanted);
         }
     }
 
@@ -426,8 +411,8 @@ impl Rotation {
         (self.enabled() && self.accelerometer.claimed).then_some(self.accelerometer.orientation)
     }
 
-    fn follow(&mut self, session: &mut Session) {
-        let state: State = session.outputs.state();
+    fn follow(&mut self, kwin: &mut impl Kwin) {
+        let state: State = kwin.state();
         let stopping = self.stopping();
         let held = self.hold.active();
         let away = stopping | held;
@@ -445,7 +430,7 @@ impl Rotation {
             (Some(orientation), Some(layout)) => {
                 info!("turned to {}", orientation.as_str());
                 self.pending.push(Pending {
-                    number: session.apply(&layout),
+                    number: kwin.apply(&layout),
                     purpose: Purpose::Follow,
                     upright: upright_after(&state, orientation, self.upright.as_deref()),
                     now: None,
@@ -458,7 +443,7 @@ impl Rotation {
         }
     }
 
-    fn answered(&mut self, session: &mut Session, number: u64, refusal: Option<&str>) {
+    fn answered(&mut self, kwin: &mut impl Kwin, number: u64, refusal: Option<&str>) {
         if let Some(at) = self.policies.iter().position(|policy| *policy == number) {
             self.policies.remove(at);
             if let Some(reason) = refusal {
@@ -495,7 +480,7 @@ impl Rotation {
 
                     let actions = self.hold.handle(HoldEvent::Dropped { connector });
 
-                    self.act(session, actions);
+                    self.act(kwin, actions);
                     self.shown_after_refusal();
                 }
             }
@@ -507,28 +492,26 @@ impl Rotation {
         self.claim();
         self.publish();
     }
-}
 
-impl Handler for Rotation {
-    type Command = Command;
-
-    fn outputs(&mut self, session: &mut Session, events: Vec<Event>) {
+    /// The outputs changed, or KWin answered a configuration.
+    pub fn on_outputs(&mut self, kwin: &mut impl Kwin, events: Vec<Event>) {
         for event in events {
             match event {
-                Event::Changed => self.changed(session),
-                Event::Applied(number) => self.answered(session, number, None),
-                Event::Failed(number, reason) => self.answered(session, number, Some(&reason)),
+                Event::Changed => self.changed(kwin),
+                Event::Applied(number) => self.answered(kwin, number, None),
+                Event::Failed(number, reason) => self.answered(kwin, number, Some(&reason)),
             }
         }
     }
 
-    fn command(&mut self, session: &mut Session, command: Command) {
+    /// A command came.
+    pub fn on_command(&mut self, kwin: &mut impl Kwin, command: Command) {
         match command {
-            Command::SetEnabled(enabled) => self.set_enabled(session, enabled, "SetEnabled"),
-            Command::Toggle => self.switch(session, "Toggle"),
-            Command::Shortcut => self.switch(session, "shortcut"),
+            Command::SetEnabled(enabled) => self.set_enabled(kwin, enabled, "SetEnabled"),
+            Command::Toggle => self.switch(kwin, "Toggle"),
+            Command::Shortcut => self.switch(kwin, "shortcut"),
             Command::TurnScreen(connector, orientation) => {
-                self.turn_screen(session, &connector, orientation);
+                self.turn_screen(kwin, &connector, orientation);
             }
             Command::Turn(direction) => {
                 let from = buttons_from(self.manual);
@@ -543,20 +526,37 @@ impl Handler for Rotation {
                 self.manual = to.or(self.manual);
                 self.publish();
                 if to.is_some() {
-                    self.follow(session);
+                    self.follow(kwin);
                 }
             }
             Command::Quit => self.stopping.store(true, Ordering::SeqCst),
-            Command::Sensor(report) => self.sensor_report(session, report),
+            Command::Sensor(report) => self.sensor_report(kwin, report),
         }
     }
 
-    fn tick(&mut self, session: &mut Session) -> Option<Instant> {
-        if self.settle.is_some_and(|at| at <= Instant::now()) {
+    /// Do what is due now, and say when to come again.
+    pub fn on_tick(&mut self, kwin: &mut impl Kwin) -> Option<Instant> {
+        if self.settle.is_some_and(|at| at <= self.desktop.now()) {
             self.settle = None;
-            self.follow(session);
+            self.follow(kwin);
         }
         self.settle
+    }
+}
+
+impl<D: Desktop> Handler for Rotation<D> {
+    type Command = Command;
+
+    fn outputs(&mut self, session: &mut Session, events: Vec<Event>) {
+        self.on_outputs(session, events);
+    }
+
+    fn command(&mut self, session: &mut Session, command: Command) {
+        self.on_command(session, command);
+    }
+
+    fn tick(&mut self, session: &mut Session) -> Option<Instant> {
+        self.on_tick(session)
     }
 
     fn done(&self) -> bool {

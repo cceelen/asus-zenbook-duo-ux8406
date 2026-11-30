@@ -1,43 +1,42 @@
-//! Waiting for a process to end, as `restore` does after the program let go
-//! of its name.
+//! The program from its start to its end. What it logs is read after its end.
 
-use std::process::Command;
-use std::time::{Duration, Instant};
+use asus_ux8406_kde_fakes::{Bus, Style};
 
-use asus_ux8406_kde_rotation::wait_ended;
+use crate::{Session, panels};
 
-#[test]
-fn a_process_that_ends_is_waited_for() {
-    let mut child = Command::new("sleep").arg("0.4").spawn().expect("sleep");
-    let start = Instant::now();
+/// What the program logs up to its end at SIGTERM.
+fn log(session: &Session) -> Vec<String> {
+    let (status, log) = session.start().stop();
 
-    assert!(wait_ended(child.id(), Duration::from_secs(10)));
-    assert!(start.elapsed() >= Duration::from_millis(300));
-    child.wait().expect("end");
+    assert!(status.success(), "{status:?} {log:?}");
+    log
 }
 
 #[test]
-fn a_process_that_runs_on_is_waited_for_no_longer_than_the_patience() {
-    let mut child = Command::new("sleep").arg("30").spawn().expect("sleep");
-    let start = Instant::now();
+fn a_call_reaches_the_program() {
+    let session = Session::new(panels(), None);
+    let program = session.start();
 
-    assert!(!wait_ended(child.id(), Duration::from_millis(200)));
-    assert!(start.elapsed() < Duration::from_secs(5));
-    child.kill().expect("kill");
-    child.wait().expect("end");
+    // The command is in the queue of the program before the answer to the
+    // call, and thus before the signal.
+    session.call("Toggle", &()).expect("call");
+
+    let (_, log) = program.stop();
+
+    assert!(log.contains(&"rotation off (Toggle)".to_owned()), "{log:?}");
 }
 
 #[test]
-fn a_process_that_is_gone_is_not_waited_for() {
-    let mut child = Command::new("true").spawn().expect("true");
-    let id = child.id();
+fn without_the_signals_it_starts_without_the_shortcut() {
+    let log = log(&Session::on(
+        Bus::with_match_rules(2),
+        Style::Registry,
+        panels(),
+        None,
+    ));
 
-    child.wait().expect("end");
-    assert!(wait_ended(id, Duration::from_secs(10)));
-}
-
-#[test]
-fn a_number_that_is_no_process_is_not_waited_for() {
-    assert!(wait_ended(u32::MAX, Duration::from_secs(10)));
-    assert!(wait_ended(0, Duration::from_secs(10)));
+    assert!(
+        log.iter().any(|line| line.contains("no global shortcut: ")),
+        "{log:?}"
+    );
 }

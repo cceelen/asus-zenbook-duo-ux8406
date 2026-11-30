@@ -104,6 +104,15 @@ impl Accel {
         self.connection = None;
     }
 
+    /// The connection of the service.
+    ///
+    /// # Panics
+    ///
+    /// If the service is not running.
+    pub fn connection(&self) -> Connection {
+        self.connection.clone().expect("a running service")
+    }
+
     /// The action ids (component, action, friendly names) registered so far.
     #[must_use]
     pub fn registered(&self) -> Vec<Vec<String>> {

@@ -7,15 +7,19 @@
 //! closes. The orientation comes from the accelerometer only, as KWin's
 //! own rotation does: it tells where gravity is.
 
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use asus_ux8406_kde_common::rotation::Orientation;
+use calloop::channel::Sender;
 use log::warn;
 use zbus::MatchRule;
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::message::Type;
 use zbus::zvariant::OwnedValue;
+
+use crate::service::Command;
 
 /// The service, its interface and its object.
 const SERVICE: &str = "net.hadess.SensorProxy";
@@ -29,9 +33,6 @@ const NO_ANSWER: [&str; 3] = [
     "org.freedesktop.DBus.Error.Timeout",
     "org.freedesktop.DBus.Error.TimedOut",
 ];
-
-/// How long the worker waits for a job when it has no claim to try again.
-const IDLE: Duration = Duration::from_secs(86_400);
 
 /// The service on the system bus.
 #[derive(Clone)]
@@ -139,12 +140,15 @@ impl Sensor {
     }
 
     /// Call `changed` in a thread of its own for each change at the
-    /// service.
+    /// service. The threads end with the connection.
     ///
     /// # Errors
     ///
     /// The changes cannot be followed.
-    pub fn on_change(&self, changed: impl Fn(Change) + Send + Clone + 'static) -> zbus::Result<()> {
+    pub fn on_change(
+        &self,
+        changed: impl Fn(Change) + Send + Clone + 'static,
+    ) -> zbus::Result<Vec<JoinHandle<()>>> {
         let properties = MatchRule::builder()
             .msg_type(Type::Signal)
             .sender(SERVICE)
@@ -161,16 +165,15 @@ impl Sensor {
 
         [(properties, Change::Property), (owner, Change::Owner)]
             .into_iter()
-            .try_for_each(|(rule, change)| {
+            .map(|(rule, change)| {
                 let changed = changed.clone();
 
                 rule.and_then(|rule| MessageIterator::for_match_rule(rule, &self.connection, None))
                     .map(|messages| {
-                        std::thread::spawn(move || {
-                            messages.flatten().for_each(|_| changed(change));
-                        });
+                        std::thread::spawn(move || messages.flatten().for_each(|_| changed(change)))
                     })
             })
+            .collect()
     }
 }
 
@@ -215,9 +218,78 @@ impl Backoff {
     };
 }
 
-enum Job {
+/// What the worker is asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Job {
+    /// Look at the service, and report.
     Refresh(Change),
+    /// Claim the accelerometer, or give the claim back.
     Claim(bool),
+}
+
+/// What ends a wait of the worker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Next {
+    /// A job came.
+    Job(Job),
+    /// The pause is over.
+    Due,
+    /// No job can come any more.
+    End,
+}
+
+/// The jobs of the worker.
+pub trait Jobs {
+    /// Wait for a job, not longer than the pause if there is one.
+    fn next(&self, pause: Option<Duration>) -> Next;
+}
+
+impl Jobs for Receiver<Job> {
+    fn next(&self, pause: Option<Duration>) -> Next {
+        pause
+            .map_or_else(
+                || self.recv().map_err(RecvTimeoutError::from),
+                |pause| self.recv_timeout(pause),
+            )
+            .map_or_else(
+                |error| match error {
+                    RecvTimeoutError::Timeout => Next::Due,
+                    RecvTimeoutError::Disconnected => Next::End,
+                },
+                Next::Job,
+            )
+    }
+}
+
+/// The sensor service, as the worker needs it.
+pub trait Service {
+    /// Refer to [`Sensor::snapshot`].
+    fn snapshot(&self) -> Snapshot;
+
+    /// Refer to [`Sensor::claim`].
+    ///
+    /// # Errors
+    ///
+    /// The service did not take the call.
+    fn claim(&self, claim: bool) -> zbus::Result<()>;
+}
+
+impl Service for Sensor {
+    fn snapshot(&self) -> Snapshot {
+        Self::snapshot(self)
+    }
+
+    fn claim(&self, claim: bool) -> zbus::Result<()> {
+        Self::claim(self, claim)
+    }
+}
+
+/// What sends each report to the program, as a command.
+pub fn to_program(sender: Sender<Command>) -> impl Fn(Report) {
+    move |report| {
+        // The receiver ends with the program: a report is of no use then.
+        let _ = sender.send(Command::Sensor(report));
+    }
 }
 
 /// A thread that talks to the service, so that the program never waits for
@@ -228,6 +300,30 @@ pub struct Worker {
 }
 
 impl Worker {
+    /// Start the thread. It ends when no one can ask any more.
+    pub fn start(
+        sensor: impl Service + Send + 'static,
+        backoff: Backoff,
+        report: impl FnMut(Report) + Send + 'static,
+    ) -> (Self, JoinHandle<()>) {
+        let (jobs, received) = mpsc::channel();
+
+        (
+            Self { jobs },
+            std::thread::spawn(move || work(&sensor, backoff, &received, report)),
+        )
+    }
+
+    /// What makes the worker look and report at a change of the service.
+    pub fn follower(&self) -> impl Fn(Change) + Send + Clone + use<> {
+        let jobs = self.jobs.clone();
+
+        move |change| {
+            // The worker ends with the program: a change is of no use then.
+            let _ = jobs.send(Job::Refresh(change));
+        }
+    }
+
     /// Start the thread, and follow the changes at the service: each one
     /// makes the worker look and report.
     ///
@@ -235,22 +331,13 @@ impl Worker {
     ///
     /// The changes cannot be followed.
     pub fn spawn(
-        sensor: Sensor,
+        sensor: &Sensor,
         backoff: Backoff,
-        report: impl Fn(Report) + Send + 'static,
+        report: impl FnMut(Report) + Send + 'static,
     ) -> zbus::Result<Self> {
-        let (jobs, received) = mpsc::channel();
-        let follower = jobs.clone();
+        let (worker, _) = Self::start(sensor.clone(), backoff, report);
 
-        sensor
-            .on_change(move |change| {
-                // The worker ends with the program: a change is of no use then.
-                let _ = follower.send(Job::Refresh(change));
-            })
-            .map(|()| {
-                std::thread::spawn(move || work(&sensor, backoff, &received, &report));
-                Self { jobs }
-            })
+        sensor.on_change(worker.follower()).map(|_| worker)
     }
 
     /// Look at the service, and report.
@@ -266,27 +353,33 @@ impl Worker {
     }
 }
 
-fn work(sensor: &Sensor, backoff: Backoff, jobs: &mpsc::Receiver<Job>, report: &impl Fn(Report)) {
+/// Do the jobs until no more can come.
+pub fn work(
+    sensor: &impl Service,
+    backoff: Backoff,
+    jobs: &impl Jobs,
+    mut report: impl FnMut(Report),
+) {
     let mut wish: Option<bool> = None;
     let mut pause = backoff.first;
     let mut wait = pause;
 
     loop {
-        let due = match jobs.recv_timeout(wish.map_or(IDLE, |_| wait)) {
-            Ok(Job::Refresh(change)) => {
+        let due = match jobs.next(wish.map(|_| wait)) {
+            Next::Job(Job::Refresh(change)) => {
                 report(Report::State {
                     change,
                     snapshot: sensor.snapshot(),
                 });
                 false
             }
-            Ok(Job::Claim(claim)) => {
+            Next::Job(Job::Claim(claim)) => {
                 wish = Some(claim);
                 pause = backoff.first;
                 true
             }
-            Err(RecvTimeoutError::Timeout) => true,
-            Err(RecvTimeoutError::Disconnected) => return,
+            Next::Due => true,
+            Next::End => return,
         };
 
         if let Some(claim) = wish.filter(|_| due) {

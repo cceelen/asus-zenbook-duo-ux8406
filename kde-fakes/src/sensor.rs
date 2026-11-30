@@ -2,7 +2,6 @@
 //! the orientation of the laptop, and the claims on the accelerometer.
 
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use zbus::blocking::Connection;
 use zbus::interface;
@@ -19,8 +18,6 @@ struct Counts {
     refuse: bool,
     /// How many of the next claims get no answer but an error of the bus.
     fail: u32,
-    /// How long each claim waits before it is answered.
-    delay: Duration,
 }
 
 struct Proxy {
@@ -31,15 +28,7 @@ struct Proxy {
 
 #[interface(name = "net.hadess.SensorProxy")]
 impl Proxy {
-    async fn claim_accelerometer(&self) -> zbus::fdo::Result<()> {
-        let delay = self
-            .claims
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .delay;
-
-        async_io::Timer::after(delay).await;
-
+    fn claim_accelerometer(&self) -> zbus::fdo::Result<()> {
         let mut claims = self.claims.lock().unwrap_or_else(PoisonError::into_inner);
 
         if claims.fail > 0 {
@@ -123,6 +112,15 @@ impl Sensor {
         self.connection = None;
     }
 
+    /// The connection of the service.
+    ///
+    /// # Panics
+    ///
+    /// If the service is not running.
+    pub fn connection(&self) -> Connection {
+        self.connection.clone().expect("a running service")
+    }
+
     fn proxy(&self) -> zbus::blocking::object_server::InterfaceRef<Proxy> {
         self.connection
             .as_ref()
@@ -165,14 +163,6 @@ impl Sensor {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .refuse = true;
-    }
-
-    /// Answer each claim only after this time.
-    pub fn delay_claims(&self, delay: Duration) {
-        self.claims
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .delay = delay;
     }
 
     /// Answer the next `count` claims with the error that the bus gives when

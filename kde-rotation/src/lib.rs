@@ -11,6 +11,8 @@
 
 pub mod cli;
 pub mod config;
+pub mod desktop;
+pub mod restore;
 pub mod rotation;
 pub mod sensor;
 pub mod service;
@@ -18,19 +20,17 @@ pub mod shortcut;
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::time::Duration;
 
 use asus_ux8406_kde_common::output::{Policy, Session};
 use asus_ux8406_kde_common::{daemon, output};
 use log::{info, warn};
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use rustix::process::{Pid, PidfdFlags, pidfd_open};
 
 pub use cli::{Action, Cli};
+use desktop::Plasma;
 use rotation::Rotation;
-use sensor::{Backoff, Sensor, Worker};
+use sensor::{Backoff, Sensor, Worker, to_program};
 use service::Command;
-use zbus::message::{Flags, Message};
+use zbus::blocking::connection::Builder;
 
 /// Why the program stopped.
 #[derive(Debug, thiserror::Error)]
@@ -67,15 +67,8 @@ pub fn execute(cli: &Cli) -> Result<(), Error> {
 /// The worker for the sensor service, whose reports go to the program as
 /// commands. None without a system bus.
 fn sensor(sender: &calloop::channel::Sender<Command>) -> Option<Worker> {
-    let sender = sender.clone();
-
     Sensor::connect()
-        .and_then(|sensor| {
-            Worker::spawn(sensor, Backoff::DEFAULT, move |report| {
-                // The receiver ends with the program: a report is of no use then.
-                let _ = sender.send(Command::Sensor(report));
-            })
-        })
+        .and_then(|sensor| Worker::spawn(&sensor, Backoff::DEFAULT, to_program(sender.clone())))
         .inspect_err(|error| warn!("no orientation sensor: system bus: {error}"))
         .ok()
 }
@@ -100,122 +93,18 @@ pub fn run() -> Result<(), Error> {
     };
     let stopping = Arc::new(AtomicBool::new(false));
     let pressed = sender.clone();
-    let bus = service::serve(sender, status, Arc::clone(&stopping))?;
+    let bus = service::serve(Builder::session(), sender, status, Arc::clone(&stopping))?;
 
     // Without the signals of kglobalacceld, the program works without the
     // shortcut, and says so. A kglobalacceld that is not there yet is no
     // error: the program registers when it comes.
-    if let Err(error) = shortcut::watch(&bus, move || {
-        // The receiver ends with the program: a key is of no use then.
-        let _ = pressed.send(Command::Shortcut);
-    }) {
+    if let Err(error) = shortcut::follow(&bus, pressed) {
         warn!("no global shortcut: {error}");
     }
-    let rotation = Rotation::new(&mut session, bus, sensor, path, config, stopping);
+    let rotation = Rotation::new(&mut session, Plasma { bus, sensor, path }, config, stopping);
 
     daemon::run(session, rotation, commands)?;
     Ok(())
-}
-
-/// How long `restore` waits for the program of the session to end.
-const QUIT_PATIENCE: Duration = Duration::from_secs(5);
-
-/// The process that owns the name of the service on the bus. None where no
-/// program owns it: that is the normal case of `restore`, and the bus says it
-/// as an error.
-fn owner_process(bus: &zbus::blocking::Connection) -> Option<u32> {
-    bus.call_method(
-        Some("org.freedesktop.DBus"),
-        "/org/freedesktop/DBus",
-        Some("org.freedesktop.DBus"),
-        "GetConnectionUnixProcessID",
-        &(service::NAME,),
-    )
-    .ok()
-    .and_then(|reply| reply.body().deserialize::<u32>().ok())
-}
-
-/// Wait until the process has ended, at most `patience`. Whether it has
-/// ended: a process that is gone, or one that cannot be watched, counts as
-/// ended.
-pub fn wait_ended(process: u32, patience: Duration) -> bool {
-    i32::try_from(process)
-        .ok()
-        .and_then(Pid::from_raw)
-        .and_then(|pid| pidfd_open(pid, PidfdFlags::empty()).ok())
-        .is_none_or(|watch| {
-            let mut fds = [PollFd::new(&watch, PollFlags::IN)];
-            // A patience beyond the range of a time spec is a wait without
-            // limit.
-            let limit = Timespec::try_from(patience).ok();
-
-            poll(&mut fds, limit.as_ref()).is_ok_and(|ready| ready > 0)
-        })
-}
-
-/// The messages that say a new owner of the name of the service.
-fn name_changes(bus: &zbus::blocking::Connection) -> zbus::Result<zbus::blocking::MessageIterator> {
-    zbus::MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .sender("org.freedesktop.DBus")
-        .and_then(|rule| rule.member("NameOwnerChanged"))
-        .and_then(|rule| rule.add_arg(service::NAME))
-        .map(zbus::match_rule::Builder::build)
-        .and_then(|rule| zbus::blocking::MessageIterator::for_match_rule(rule, bus, None))
-}
-
-/// Stop the program of this session, if it runs, and wait until its name
-/// is free and its process has ended, each at most [`QUIT_PATIENCE`].
-fn quit_running() {
-    let Ok(bus) = zbus::blocking::Connection::session() else {
-        return;
-    };
-    if let Some(process) = owner_process(&bus) {
-        let (done, wait) = std::sync::mpsc::channel();
-        let messages = name_changes(&bus)
-            .inspect_err(|error| {
-                warn!("the end of the program is not followed on the bus: {error}");
-            })
-            .ok();
-
-        // No answer is asked for: a program that hangs gives none. A call that
-        // cannot be sent is seen as a name that stays.
-        let _: zbus::Result<()> = Message::method_call(service::PATH, "Quit")
-            .and_then(|call| call.destination(service::NAME))
-            .and_then(|call| call.interface(service::NAME))
-            .and_then(|call| call.with_flags(Flags::NoReplyExpected))
-            .and_then(|call| call.build(&()))
-            .and_then(|call| bus.send(&call));
-
-        std::thread::spawn(move || {
-            // Without the messages the wait for the name is over at once.
-            // A message that cannot be read is not the release of the name.
-            let _ = messages.into_iter().flatten().find(|message| {
-                message
-                    .as_ref()
-                    .ok()
-                    .and_then(|message| {
-                        message
-                            .body()
-                            .deserialize::<(String, String, String)>()
-                            .ok()
-                    })
-                    .is_some_and(|(_, _, owner)| owner.is_empty())
-            });
-            // The receiver stops waiting after the patience: then nobody needs this.
-            let _ = done.send(());
-        });
-
-        let released = wait.recv_timeout(QUIT_PATIENCE).is_ok();
-        let ended = wait_ended(process, QUIT_PATIENCE);
-
-        if [released, ended].contains(&false) {
-            warn!(
-                "the program of the session did not end within {} s (name free: {released}, process gone: {ended})",
-                QUIT_PATIENCE.as_secs(),
-            );
-        }
-    }
 }
 
 /// Stop the program of this session, and give each built-in screen the
@@ -227,7 +116,7 @@ fn quit_running() {
 pub fn restore() -> Result<(), Error> {
     let path = config::path()?;
 
-    quit_running();
+    restore::quit_running();
 
     let mut config = config::load(&path)?;
     let mut session = Session::connect()?;

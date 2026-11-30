@@ -12,18 +12,24 @@ thread_local! {
 struct Journal;
 
 impl Log for Journal {
-    fn enabled(&self, _: &Metadata<'_>) -> bool {
-        true
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        metadata.target().starts_with("asus_ux8406")
     }
 
     fn log(&self, record: &Record<'_>) {
-        LINES.with_borrow_mut(|lines| lines.push(record.args().to_string()));
+        if self.enabled(record.metadata()) {
+            LINES.with_borrow_mut(|lines| lines.push(record.args().to_string()));
+        }
     }
 
     fn flush(&self) {}
 }
 
 /// Write down what this test logs from now on.
+///
+/// # Panics
+///
+/// If the test has another logger.
 pub fn start() {
     static START: Once = Once::new();
 
@@ -34,6 +40,12 @@ pub fn start() {
 }
 
 /// What this test logged since the last call.
+#[must_use]
 pub fn take() -> Vec<String> {
     LINES.take()
+}
+
+/// Forget what this test logged so far.
+pub fn clear() {
+    drop(take());
 }

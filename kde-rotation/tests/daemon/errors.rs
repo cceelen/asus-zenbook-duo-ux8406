@@ -46,14 +46,15 @@ fn home_is_the_configuration_directory_without_xdg_config_home() {
 
     let program = Program::start(command);
 
+    // The policies are kept before the program is ready.
     program.wait_log("ready");
-    program.wait_for("the policies kept", || {
+    assert!(
         session
             .config
             .path()
             .join(".config/plasma-builtin-screen-rotation.toml")
             .exists()
-    });
+    );
 }
 
 #[test]
@@ -62,7 +63,12 @@ fn a_configuration_that_is_not_one_stops_it() {
 
     std::fs::write(session.file(), "turned = 3\n").expect("configuration");
 
-    let (code, log) = run(session.command(&[]));
+    // Without KWin the program ends in each case.
+    let mut command = program::command(PROGRAM, None, Some(&session.bus));
+
+    command.env("XDG_CONFIG_HOME", session.config.path());
+
+    let (code, log) = run(command);
 
     assert_eq!(code, Some(1));
     assert!(said(&log, "unknown field"), "{log:?}");
@@ -79,15 +85,17 @@ fn a_configuration_that_cannot_be_kept_is_said() {
     )
     .expect("read only");
 
-    let program = session.start();
+    let (_, log) = session.start().stop();
 
-    program.wait_log("plasma-builtin-screen-rotation.toml: ");
-    drop(program);
     std::fs::set_permissions(
         session.config.path(),
         std::fs::Permissions::from_mode(0o755),
     )
     .expect("writable");
+    assert!(
+        said(&log, "plasma-builtin-screen-rotation.toml: "),
+        "{log:?}"
+    );
 }
 
 #[test]
@@ -150,14 +158,6 @@ fn the_program_ends_with_kwin() {
 
     assert_eq!(status.code(), Some(1));
     assert!(said(&log, "Wayland"), "{log:?}");
-}
-
-#[test]
-fn sigterm_ends_it_cleanly() {
-    let session = Session::new(panels(), Some("normal"));
-    let (status, log) = session.start().stop();
-
-    assert!(status.success(), "{status:?} {log:?}");
 }
 
 #[test]

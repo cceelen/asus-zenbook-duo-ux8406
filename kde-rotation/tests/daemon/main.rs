@@ -2,23 +2,15 @@
 //! on a private bus: one module per topic. Each test runs the program in a
 //! session of its own, with a configuration directory of its own.
 
-mod applet;
 mod errors;
-mod policy;
 mod process;
 mod restore;
-mod screens;
-mod sensor;
-mod shortcut;
-mod turns;
-mod worker;
 
 use std::path::PathBuf;
 use std::process::Command;
 
 use asus_ux8406_kde_fakes::{Bus, Compositor, Output, Program, Sensor, Style, program};
 use tempfile::TempDir;
-use zbus::zvariant::OwnedValue;
 
 /// The program.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_plasma-builtin-screen-rotation");
@@ -46,7 +38,7 @@ fn panels() -> Vec<Output> {
 struct Session {
     compositor: Compositor,
     bus: Bus,
-    sensor: Option<Sensor>,
+    _sensor: Option<Sensor>,
     config: TempDir,
 }
 
@@ -66,7 +58,7 @@ impl Session {
         Self {
             compositor,
             bus,
-            sensor,
+            _sensor: sensor,
             config: TempDir::new().expect("directory"),
         }
     }
@@ -99,10 +91,6 @@ impl Session {
         std::fs::read_to_string(self.file()).unwrap_or_default()
     }
 
-    fn sensor(&self) -> &Sensor {
-        self.sensor.as_ref().expect("a sensor")
-    }
-
     /// Call a method of the program's service.
     fn call<B>(&self, method: &str, body: &B) -> zbus::Result<()>
     where
@@ -112,38 +100,5 @@ impl Session {
             .connect()
             .call_method(Some(SERVICE), PATH, Some(SERVICE), method, body)
             .map(drop)
-    }
-
-    /// A property of the program's service.
-    fn property(&self, name: &str) -> OwnedValue {
-        self.bus
-            .connect()
-            .call_method(
-                Some(SERVICE),
-                PATH,
-                Some("org.freedesktop.DBus.Properties"),
-                "Get",
-                &(SERVICE, name),
-            )
-            .and_then(|reply| reply.body().deserialize::<OwnedValue>())
-            .expect("property")
-    }
-
-    fn control(&self) -> String {
-        String::try_from(self.property("Control")).expect("text")
-    }
-
-    /// Where an output is and how it is turned.
-    fn place(&self, name: &str) -> (i32, i32, u32) {
-        let output = self.compositor.output(name);
-
-        (output.x, output.y, output.transform)
-    }
-
-    /// Wait until both panels are at these places.
-    fn wait_places(&self, program: &Program, upper: (i32, i32, u32), lower: (i32, i32, u32)) {
-        program.wait_for(&format!("{UPPER} {upper:?}, {LOWER} {lower:?}"), || {
-            self.place(UPPER) == upper && self.place(LOWER) == lower
-        });
     }
 }

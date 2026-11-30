@@ -150,18 +150,15 @@ meson setup build -Dcargo_tests=enabled
 meson test -C build --suite plasma-builtin-screen-rotation
 ```
 
-- `cargo test` runs the program against a fake KWin and a fake iio-sensor-proxy
-  on a private bus (`kde-fakes/`). The tests examine the turns (each side,
-  upright again, a saved turned layout, upside down, a refusal of KWin), the
-  sensor (claim and release, the switch, a service that starts again, an
-  accelerometer that goes, a refused claim, the shortcut registered with a fake
-  kglobalacceld, a service that answers late or not at all, the worker with its
-  pauses between two tries), the applet's service (switch, `Toggle`, buttons, no
-  built-in screen, `Quit`), KWin's policy (set to never, kept, set again, an old
-  KWin), `restore`, and the ends (no configuration directory, a bad file, no
-  Wayland, not KWin, no bus, a second instance, the end of KWin, SIGTERM).
-- `tests/handler/` calls the logic directly, and examines what a change of the
-  screens does before and after `Quit`.
+- `tests/logic/` calls the logic directly, with mocks of KWin, of the desktop
+  (the clock, the applet, the configuration, the claims), of the sensor service
+  and of the program that `restore` ends. The mocks take the calls they expect
+  and no other.
+- `tests/desktop/` examines the way to KWin, to the sensor service, to
+  kglobalacceld and to the session bus, against the fakes on a private bus
+  (`kde-fakes/`).
+- `tests/daemon/` examines the program from its start to its end, and `restore`.
+- No test sleeps, and no test looks again and again until something is true.
 - `applet` checks the metadata of the applet and that its QML uses the names of
   the program's service.
 

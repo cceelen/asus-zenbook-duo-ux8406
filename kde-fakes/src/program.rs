@@ -6,7 +6,6 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Signal, kill_process};
 
@@ -22,9 +21,6 @@ pub struct Program {
     news: Arc<Condvar>,
     reader: Option<JoinHandle<()>>,
 }
-
-/// How long the tests wait for a program.
-const PATIENCE: Duration = Duration::from_secs(10);
 
 /// The command for a program with the environment of a session: the
 /// compositor and the bus (as session and as system bus). Nothing of the
@@ -139,36 +135,6 @@ impl Program {
         );
     }
 
-    /// Wait until `done` is true.
-    ///
-    /// # Panics
-    ///
-    /// If it is not in time, or the program ends first; the panic shows the
-    /// log.
-    pub fn wait_for(&self, what: &str, done: impl Fn() -> bool) {
-        let end = Instant::now() + PATIENCE;
-
-        loop {
-            // Read before `done`: what the program did before it ended counts.
-            let gone = self.ended.load(Ordering::SeqCst);
-
-            if done() {
-                return;
-            }
-            assert!(
-                !gone,
-                "the program ended, and {what} did not come; log: {:#?}",
-                self.log()
-            );
-            assert!(
-                Instant::now() < end,
-                "waited in vain for {what}; log: {:#?}",
-                self.log()
-            );
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-
     /// Wait until the program ends by itself.
     ///
     /// # Panics
@@ -201,15 +167,9 @@ impl Program {
 
 impl Drop for Program {
     /// SIGTERM, so that the program ends as it does at the end of a
-    /// session (and writes its coverage data); SIGKILL after a while.
+    /// session (and writes its coverage data).
     fn drop(&mut self) {
-        let end = Instant::now() + PATIENCE;
-
         let _ = kill_process(Pid::from_child(&self.child), Signal::TERM);
-        while matches!(self.child.try_wait(), Ok(None)) && Instant::now() < end {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }

@@ -2,7 +2,6 @@
 //! step has a mock of its own, which takes the calls it expects and no other.
 
 mod brightness;
-mod journal;
 mod lower_screen;
 mod touch;
 
@@ -11,6 +10,7 @@ use std::collections::BTreeMap;
 use asus_ux8406_kde_common::brightness::Panel;
 use asus_ux8406_kde_common::geometry::{Monitor, Size, State};
 use asus_ux8406_kde_common::touch::Controller;
+use asus_ux8406_kde_fakes::journal;
 use asus_ux8406_kde_keys::desktop::{Devices, Kwin};
 use asus_ux8406_kde_keys::input::Device;
 use asus_ux8406_kde_keys::keys::Keys;

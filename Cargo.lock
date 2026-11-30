@@ -120,8 +120,8 @@ dependencies = [
 name = "asus-ux8406-kde-fakes"
 version = "0.11.0"
 dependencies = [
- "async-io",
  "bitflags",
+ "log",
  "rustix",
  "tempfile",
  "wayland-backend",
@@ -157,6 +157,7 @@ dependencies = [
  "calloop",
  "clap",
  "log",
+ "mockall",
  "rstest",
  "rustix",
  "serde",
