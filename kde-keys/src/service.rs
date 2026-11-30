@@ -6,6 +6,8 @@ use zbus::blocking::Connection;
 use zbus::blocking::connection::Builder;
 use zbus::fdo::RequestNameFlags;
 
+use crate::input;
+
 /// The name of the service.
 pub const NAME: &str = "io.github.cceelen.AsusUX8406.Keys";
 /// Its object.
@@ -18,6 +20,18 @@ pub enum Command {
     Toggle,
     /// KWin has a new input device.
     Devices,
+}
+
+/// Send a command each time KWin has a new input device.
+///
+/// # Errors
+///
+/// The signal cannot be followed.
+pub fn follow_devices(connection: &Connection, sender: Sender<Command>) -> zbus::Result<()> {
+    input::on_added(connection, move || {
+        // The program ends with the receiver: a device is of no use then.
+        let _ = sender.send(Command::Devices);
+    })
 }
 
 struct Service(Sender<Command>);

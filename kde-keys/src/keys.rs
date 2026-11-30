@@ -9,8 +9,8 @@ use asus_ux8406_kde_common::layout::{Toggle, toggle};
 use asus_ux8406_kde_common::output::{Event, Session};
 use asus_ux8406_kde_common::touch::{Controller, assignments};
 use log::{info, warn};
-use zbus::blocking::Connection;
 
+use crate::desktop::{Devices, Kwin};
 use crate::input;
 use crate::service::Command;
 
@@ -20,8 +20,8 @@ pub const UPPER: &str = "eDP-1";
 pub const LOWER: &str = "eDP-2";
 
 /// The state of the program.
-pub struct Keys {
-    bus: Connection,
+pub struct Keys<D> {
+    devices: D,
     controllers: Vec<Controller>,
     /// The layout from before the key switched the lower screen off.
     saved: Option<Vec<Monitor>>,
@@ -33,13 +33,13 @@ pub struct Keys {
     brightness: Option<u64>,
 }
 
-impl Keys {
-    /// The program with its connection to the session bus and the touch
-    /// controllers of the machine.
+impl<D: Devices> Keys<D> {
+    /// The program with the input devices and the touch controllers of the
+    /// machine.
     #[must_use]
-    pub const fn new(bus: Connection, controllers: Vec<Controller>) -> Self {
+    pub const fn new(devices: D, controllers: Vec<Controller>) -> Self {
         Self {
-            bus,
+            devices,
             controllers,
             saved: None,
             pending: Vec::new(),
@@ -51,10 +51,10 @@ impl Keys {
     pub fn assign(&self, state: &State) {
         let assignments = assignments(&self.controllers, state, UPPER, LOWER);
 
-        match input::devices(&self.bus) {
+        match self.devices.list() {
             Ok(devices) => {
                 for (sys_name, connector) in input::plan(&devices, &assignments) {
-                    match input::set_output(&self.bus, &sys_name, &connector) {
+                    match self.devices.set_output(&sys_name, &connector) {
                         Ok(()) => info!("input device {sys_name}: on {connector}"),
                         Err(error) => warn!("input device {sys_name}: {error}"),
                     }
@@ -64,16 +64,11 @@ impl Keys {
         }
     }
 
-    fn toggle(&mut self, session: &mut Session) {
-        let Toggle { apply, save } = toggle(
-            &session.outputs.state(),
-            self.saved.as_deref(),
-            LOWER,
-            UPPER,
-        );
+    fn toggle(&mut self, kwin: &mut impl Kwin) {
+        let Toggle { apply, save } = toggle(&kwin.state(), self.saved.as_deref(), LOWER, UPPER);
 
         if let Some(layout) = apply {
-            let number = session.apply(&layout);
+            let number = kwin.apply(&layout);
 
             self.pending.push((number, save));
         } else {
@@ -84,11 +79,11 @@ impl Keys {
 
     /// Give the lower panel the brightness of the upper panel, where they
     /// differ and KWin has not got a change of it already.
-    pub fn follow_brightness(&mut self, session: &mut Session) {
-        let level = follow(session.outputs.panel(UPPER), session.outputs.panel(LOWER));
+    pub fn follow_brightness(&mut self, kwin: &mut impl Kwin) {
+        let level = follow(kwin.panel(UPPER), kwin.panel(LOWER));
 
         if let (Some(level), None) = (level, self.brightness) {
-            self.brightness = session
+            self.brightness = kwin
                 .set_brightness(LOWER, level)
                 .inspect(|_| info!("{LOWER}: brightness {level}, as {UPPER}"));
         }
@@ -118,18 +113,15 @@ impl Keys {
         }
         false
     }
-}
 
-impl Handler for Keys {
-    type Command = Command;
-
-    fn outputs(&mut self, session: &mut Session, events: Vec<Event>) {
+    /// The outputs changed, or KWin answered a configuration.
+    pub fn on_outputs(&mut self, kwin: &mut impl Kwin, events: Vec<Event>) {
         let mut look = false;
 
         for event in events {
             look |= match event {
                 Event::Changed => {
-                    self.assign(&session.outputs.state());
+                    self.assign(&kwin.state());
                     true
                 }
                 Event::Applied(number) => self.answered(number, None),
@@ -137,15 +129,28 @@ impl Handler for Keys {
             };
         }
         if look {
-            self.follow_brightness(session);
+            self.follow_brightness(kwin);
         }
     }
 
-    fn command(&mut self, session: &mut Session, command: Command) {
+    /// A command came.
+    pub fn on_command(&mut self, kwin: &mut impl Kwin, command: Command) {
         match command {
-            Command::Toggle => self.toggle(session),
-            Command::Devices => self.assign(&session.outputs.state()),
+            Command::Toggle => self.toggle(kwin),
+            Command::Devices => self.assign(&kwin.state()),
         }
+    }
+}
+
+impl<D: Devices> Handler for Keys<D> {
+    type Command = Command;
+
+    fn outputs(&mut self, session: &mut Session, events: Vec<Event>) {
+        self.on_outputs(session, events);
+    }
+
+    fn command(&mut self, session: &mut Session, command: Command) {
+        self.on_command(session, command);
     }
 
     fn tick(&mut self, _: &mut Session) -> Option<Instant> {

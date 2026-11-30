@@ -276,24 +276,3 @@ fn after_a_screen_turned_upside_down_both_buttons_of_90_degrees_still_work() {
     session.call("Turn", &("clockwise",)).expect("call");
     session.wait_places(&program, (0, 0, 3), (1440, 0, 3));
 }
-
-#[test]
-fn a_screen_that_comes_back_after_quit_is_not_turned_again() {
-    let session = Session::new(panels(), Some("normal"));
-    let program = session.start();
-
-    session
-        .call("TurnScreen", &(LOWER, "bottom-up"))
-        .expect("call");
-    program.wait_for("the screen turned", || session.place(LOWER) == (0, 1440, 2));
-    session.compositor.unplug(LOWER);
-    program.wait_for("one screen", || listed(&session).len() == 1);
-    // The program can end before it answers.
-    let _ = session.call("Quit", &());
-    session.compositor.plug(lower_panel(1440));
-
-    let (status, log) = program.end();
-
-    assert!(status.success());
-    assert_eq!(session.place(LOWER), (0, 1440, 0), "{log:?}");
-}

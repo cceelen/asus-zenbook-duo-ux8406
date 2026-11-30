@@ -4,7 +4,8 @@
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Signal, kill_process};
@@ -17,6 +18,9 @@ pub struct Program {
     log: Arc<Mutex<Vec<String>>>,
     /// Whether the program closed its standard error: it has ended.
     ended: Arc<AtomicBool>,
+    /// Told at each line, and at the end.
+    news: Arc<Condvar>,
+    reader: Option<JoinHandle<()>>,
 }
 
 /// How long the tests wait for a program.
@@ -72,16 +76,30 @@ impl Program {
         let ended = Arc::new(AtomicBool::new(false));
         let signal = Arc::clone(&ended);
 
-        std::thread::spawn(move || {
+        let news = Arc::new(Condvar::new());
+        let tell = Arc::clone(&news);
+        let reader = std::thread::spawn(move || {
             for line in lines.lines().map_while(Result::ok) {
                 shared
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .push(line);
+                tell.notify_all();
             }
+            // Under the lock, so that no waiter misses it.
+            let lines = shared.lock().unwrap_or_else(PoisonError::into_inner);
+
             signal.store(true, Ordering::SeqCst);
+            drop(lines);
+            tell.notify_all();
         });
-        Self { child, log, ended }
+        Self {
+            child,
+            log,
+            ended,
+            news,
+            reader: Some(reader),
+        }
     }
 
     /// The lines logged so far.
@@ -99,13 +117,26 @@ impl Program {
         self.log().iter().any(|line| line.contains(text))
     }
 
-    /// Wait until a line contains this text.
+    /// Wait until a line contains this text, or the program ends. There is no
+    /// limit of time, as in [`Self::end`]: the test run has one.
     ///
     /// # Panics
     ///
-    /// If none does in time.
+    /// If the program ends without it.
     pub fn wait_log(&self, text: &str) {
-        self.wait_for(&format!("a line with {text:?}"), || self.logged(text));
+        let there = |lines: &Vec<String>| lines.iter().any(|line| line.contains(text));
+        let lines = self
+            .news
+            .wait_while(
+                self.log.lock().unwrap_or_else(PoisonError::into_inner),
+                |lines| !there(lines) && !self.ended.load(Ordering::SeqCst),
+            )
+            .unwrap_or_else(PoisonError::into_inner);
+
+        assert!(
+            there(&lines),
+            "the program ended without a line with {text:?}; log: {lines:#?}"
+        );
     }
 
     /// Wait until `done` is true.
@@ -142,30 +173,23 @@ impl Program {
     ///
     /// # Panics
     ///
-    /// If it does not end in time.
+    /// If its status cannot be read.
     #[must_use]
     pub fn end(mut self) -> (ExitStatus, Vec<String>) {
-        let end = Instant::now() + PATIENCE;
+        let status = self.child.wait().expect("status");
 
-        loop {
-            if let Some(status) = self.child.try_wait().expect("status") {
-                // The last lines come after the end.
-                std::thread::sleep(Duration::from_millis(50));
-                return (status, self.log());
-            }
-            if Instant::now() > end {
-                let _ = self.child.kill();
-                panic!("the program did not end; log: {:#?}", self.log());
-            }
-            std::thread::sleep(Duration::from_millis(10));
+        // The last lines come after the end.
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
         }
+        (status, self.log())
     }
 
     /// Send SIGTERM, as at the end of the session, and wait for the end.
     ///
     /// # Panics
     ///
-    /// If the signal cannot be sent or the program does not end.
+    /// If the signal cannot be sent or the status cannot be read.
     #[must_use]
     pub fn stop(self) -> (ExitStatus, Vec<String>) {
         let pid = Pid::from_child(&self.child);
