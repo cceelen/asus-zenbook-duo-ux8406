@@ -587,7 +587,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-- smallvec (https://github.com/servo/rust-smallvec)
+- smallvec (https://github.com/smallvec/smallvec)
 
 Copyright (c) 2018 The Servo Project Developers
 
