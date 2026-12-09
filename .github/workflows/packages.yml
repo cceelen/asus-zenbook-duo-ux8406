@@ -107,28 +107,28 @@ jobs:
         include: &releases
           - release: fedora-43
             family: fedora
-            base: &fedora-43 "registry.fedoraproject.org/fedora:43@sha256:cd9d25651b6c27cfc2d65883e1162e42dfd57f53cbdbcdc891fd99cbb38915ed"
+            base: &fedora-43 "registry.fedoraproject.org/fedora:43@sha256:540a478fc25d266a6c63f13050b6dfd6232e9937c8af9025e7eb3c4e6e7d8a51"
             install: *fedora-43
             keyboard: "yes"
             gnome: "yes"
             kde: "yes"
           - release: fedora-44
             family: fedora
-            base: &fedora-44 "registry.fedoraproject.org/fedora:44@sha256:f08613fffc95f5c85c019b2f4ac9e9fb9bb84b9cfd59275671b84169567b157e"
+            base: &fedora-44 "registry.fedoraproject.org/fedora:44@sha256:05aea981d0bf315c4dc8f8c9cfc6b7e382db6141d2b132c4e6269aabf2c1e299"
             install: *fedora-44
             keyboard: "yes"
             gnome: "yes"
             kde: "yes"
           - release: fedora-45
             family: fedora
-            base: &fedora-45 "registry.fedoraproject.org/fedora:45@sha256:b68e9c913030593d87875f7b6441b3d8a909aa434579a10dc7dea255a8d7d894"
+            base: &fedora-45 "registry.fedoraproject.org/fedora:45@sha256:2a8cb8540118875bb5b48ffba9c8a670e2a8bcd61153856a5f8a46158e001104"
             install: *fedora-45
             keyboard: "yes"
             gnome: "yes"
             kde: "yes"
           - release: fedora-rawhide
             family: fedora
-            base: &fedora-rawhide "registry.fedoraproject.org/fedora:rawhide@sha256:02031526999d46c9f9c6490eeccf4cafd735438b9d0fb5e1d9fc941d7886e2ff"
+            base: &fedora-rawhide "registry.fedoraproject.org/fedora:rawhide@sha256:250a3c8b54cd5a8b75a1e3d40e08f876f809c23fbf3084a7abd968099c6bcca6"
             install: *fedora-rawhide
             keyboard: "yes"
             gnome: "yes"
@@ -136,7 +136,7 @@ jobs:
             experimental: true
           - release: almalinux-10
             family: rhel
-            base: &almalinux-10 "docker.io/library/almalinux:10@sha256:5a4b41a427c9717be8f4ac2a32aa22efbae5f9124fbcb79a6765394f312acfe8"
+            base: &almalinux-10 "docker.io/library/almalinux:10@sha256:ccf217024b3d5e268cc208d1edb384a1edee6359370cf6ea1ecbc42254e57375"
             install: *almalinux-10
             keyboard: "yes"
             gnome: "yes"
@@ -144,56 +144,56 @@ jobs:
           # No udev-hid-bpf in Tumbleweed, Leap, Debian 13 and Alpine.
           - release: tumbleweed
             family: opensuse
-            base: &tumbleweed "docker.io/opensuse/tumbleweed:latest@sha256:9f4c5b5b7989d296a7df5c41128ffd86800b76a6a4a039f6e343397f1daace68"
+            base: &tumbleweed "docker.io/opensuse/tumbleweed:latest@sha256:20c979767ef4e2f4e537bd96a240fc1b3f4a85381160e1521ef523aac91384e5"
             install: *tumbleweed
           # unbuilt: packages that the recipe must not build for the release.
           - release: leap-16.0
             family: opensuse
             unbuilt: asus-zenbook-duo-ux8406-keyboard-bpf gnome-shell-extension-asus-zenbook-duo-ux8406-keys asus-zenbook-duo-ux8406-kde-shortcuts asus-zenbook-duo-ux8406-kde-keys
-            base: &leap-16 "registry.opensuse.org/opensuse/leap:16.0@sha256:9c88da273b41600dfd12790849dfb198ddefed3a109eaf42ada944afb4282a9d"
+            base: &leap-16 "registry.opensuse.org/opensuse/leap:16.0@sha256:613e8f412410c9e4ea2b11da08ecb27d8e87a05d7fb5d3805ba1366a469075f3"
             install: *leap-16
           - release: leap-16.1
             family: opensuse
             unbuilt: asus-zenbook-duo-ux8406-keyboard-bpf gnome-shell-extension-asus-zenbook-duo-ux8406-keys asus-zenbook-duo-ux8406-kde-shortcuts asus-zenbook-duo-ux8406-kde-keys
-            base: &leap-161 "registry.opensuse.org/opensuse/leap:16.1@sha256:65a21515d62c7af67808e7aef29e0bcfdb609d95f9fe811fad7649d56c4b3dfa"
+            base: &leap-161 "registry.opensuse.org/opensuse/leap:16.1@sha256:9e9b14478072e83a50253cf28e172a09b11a3f76d8ea2caabe7b14fd0c390440"
             install: *leap-161
           - release: debian-13
             family: debian
-            base: &debian-13 "docker.io/library/debian:trixie@sha256:9c6e381421d0f48d1b8133e573f33c185ee16cbf505eda9c4a8a4791b25ea8a6"
+            base: &debian-13 "docker.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2"
             install: *debian-13
           - release: debian-testing
             family: debian
-            base: &debian-testing "docker.io/library/debian:testing@sha256:2d46f43b677a047cfab870549eea0d83d0a9bea2f55b3f481efc901043916c2a"
+            base: &debian-testing "docker.io/library/debian:testing@sha256:c240b815979ec685c62bcab142767b8b4fef7599f333e648b5373aebff20e781"
             install: *debian-testing
             keyboard: "yes"
             kde: "yes"
           - release: debian-unstable
             family: debian
-            base: &debian-unstable "docker.io/library/debian:unstable@sha256:873bf43b48d52ba792b98de93232153e59d4946b93cbd89d91cffef0df4ce823"
+            base: &debian-unstable "docker.io/library/debian:unstable@sha256:1dcbea57a60b8b50423a43ba010ac848825c90d2789ff5f7900cb9eb64e003ac"
             install: *debian-unstable
             keyboard: "yes"
           - release: ubuntu-26.04
             family: debian
-            base: &ubuntu-2604 "docker.io/library/ubuntu:26.04@sha256:6a06111c3b0a8600feadb270aec771dc239bf407b25625f93f44ab00e11f4d3c"
+            base: &ubuntu-2604 "docker.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd"
             install: *ubuntu-2604
             keyboard: "yes"
             kde: "yes"
           - release: ubuntu-26.10
             family: debian
-            base: &ubuntu-2610 "docker.io/library/ubuntu:26.10@sha256:262df65c0ec6bf8d9dcc87454f4330a05fae4b97825f45854af3b136666584c2"
+            base: &ubuntu-2610 "docker.io/library/ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd"
             install: *ubuntu-2610
             keyboard: "yes"
             kde: "yes"
           - release: arch
             family: arch
-            base: "docker.io/library/archlinux:base-devel@sha256:fa2d4ce3310ddd90a4208e5168be8ad367da5129af1245f38fd2d803bcbe3239"
-            install: "docker.io/library/archlinux:latest@sha256:d4594bb2300cba11f41c2f27923eb56f63d9988909c402f9c95517d1e362c899"
+            base: "docker.io/library/archlinux:base-devel@sha256:4ae23828f35c51930f5c86bb48832100e371907cd9762bd1a1ff5dcee6dae062"
+            install: "docker.io/library/archlinux:latest@sha256:7ce4d7b3fadf988721f261c0905557907eaa30f6edc3ada279b0515cdfe567bc"
             keyboard: "yes"
             gnome: "yes"
             kde: "yes"
           - release: alpine
             family: alpine
-            base: &alpine "docker.io/library/alpine:edge@sha256:020dfcbaaf4cc1078bf2d9c7ba31a8466e334061dcd2f248001d68f79e52c000"
+            base: &alpine "docker.io/library/alpine:edge@sha256:2dea97a48e36f00d50cb2bb9dda99384da355affd1e2041e85dcf20321d9cc83"
             install: *alpine
     env:
       IMAGE: ghcr.io/${{ github.repository }}-build:${{ matrix.release }}-${{ needs.tag.outputs.hash }}
@@ -345,7 +345,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
       - run: |
           parts="second-screen:asus-zenbook-duo-ux8406-second-screen tcc-guard:asus-zenbook-duo-ux8406-tcc-guard
                  keyboard-bpf:asus-zenbook-duo-ux8406-keyboard-bpf
