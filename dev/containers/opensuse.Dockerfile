@@ -10,7 +10,7 @@
 # The base image, pinned by digest, from Docker Hub: the openSUSE registry
 # deletes the old digests of its rolling images within days. Renovate updates
 # the digest; packages.yml pins its own images for the CI builds.
-FROM docker.io/opensuse/tumbleweed:latest@sha256:20c979767ef4e2f4e537bd96a240fc1b3f4a85381160e1521ef523aac91384e5 AS base
+FROM docker.io/opensuse/tumbleweed:latest@sha256:cd2731aac4b4af02e018fab00740c24baa277e7699d70e125c9033787fa9a5a5 AS base
 
 FROM base AS tools
 COPY dev/containers/build-deps.sh /tmp/
