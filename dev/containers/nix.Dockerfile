@@ -11,7 +11,7 @@
 # on is stated in the build log below.
 
 # The base image, pinned by digest. Renovate updates the tag and the digest.
-FROM docker.io/nixos/nix:latest@sha256:746280551ddc1c72177d1a597c05eacac86dfaa18d5d649bf86411278bcd5470
+FROM docker.io/nixos/nix:latest@sha256:c6d705b3a31501522d4492c4c136d785618a593ea0f30a6be1cbf3e5d8e0fc90
 COPY . /build
 WORKDIR /build
 # path: so that Nix sees every file of the tree, tracked by git or not.
