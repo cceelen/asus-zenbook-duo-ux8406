@@ -15,8 +15,8 @@ ARG RELEASE=trixie
 
 # The base images, pinned by digest. Renovate updates the digests; packages.yml
 # pins its own images for the CI builds. BuildKit builds only the stage that RELEASE selects.
-FROM docker.io/library/debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2 AS base-trixie
-FROM docker.io/library/debian:testing@sha256:c240b815979ec685c62bcab142767b8b4fef7599f333e648b5373aebff20e781 AS base-testing
+FROM docker.io/library/debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c AS base-trixie
+FROM docker.io/library/debian:testing@sha256:c1ebfea5b7ecaedc38644a60fbd64dea967dd829933a869ca200d1368c81fa74 AS base-testing
 
 FROM base-${RELEASE} AS tools
 COPY dev/containers/build-deps.sh /tmp/
