@@ -8,7 +8,7 @@
 
 # The base image, pinned by digest. Renovate updates the tag and the digest;
 # packages.yml pins its own images for the CI builds.
-FROM registry.fedoraproject.org/fedora:44@sha256:aba5a404af21d03be18af10a706d40aebfb16a3cc21694f65e1909352f473016 AS base
+FROM registry.fedoraproject.org/fedora:44@sha256:ce6443be3796094b617f566ca7e94c1e11b29e9ebc9942c60b269d31d87fef5b AS base
 
 FROM base AS tools
 COPY dev/containers/build-deps.sh /tmp/
