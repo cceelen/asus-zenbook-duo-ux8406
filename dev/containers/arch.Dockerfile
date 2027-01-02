@@ -8,7 +8,7 @@
 
 # The base image, pinned by digest. Renovate updates the tag and the digest;
 # packages.yml pins its own images for the CI builds.
-FROM docker.io/library/archlinux:latest@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c AS base
+FROM docker.io/library/archlinux:latest@sha256:2ae190ae22928877ca9c8c3b6f4843db3462597fea2c376958402e05715f731c AS base
 
 FROM base AS tools
 COPY dev/containers/build-deps.sh /tmp/

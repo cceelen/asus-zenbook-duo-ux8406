@@ -114,21 +114,21 @@ jobs:
             kde: "yes"
           - release: fedora-44
             family: fedora
-            base: &fedora-44 "registry.fedoraproject.org/fedora:44@sha256:ce6443be3796094b617f566ca7e94c1e11b29e9ebc9942c60b269d31d87fef5b"
+            base: &fedora-44 "registry.fedoraproject.org/fedora:44@sha256:66cf78ac89ce2b750694c62f099a678108d75965e3f2c84b6a640c0831c27bf1"
             install: *fedora-44
             keyboard: "yes"
             gnome: "yes"
             kde: "yes"
           - release: fedora-45
             family: fedora
-            base: &fedora-45 "registry.fedoraproject.org/fedora:45@sha256:074216df519cc535eb1e659be3c9a3f9286f5d178c87bc28f2e366de364261aa"
+            base: &fedora-45 "registry.fedoraproject.org/fedora:45@sha256:22ef789684a1f43ee802769d541d98ba68dddea25bef429d80468cf87fa798d2"
             install: *fedora-45
             keyboard: "yes"
             gnome: "yes"
             kde: "yes"
           - release: fedora-rawhide
             family: fedora
-            base: &fedora-rawhide "registry.fedoraproject.org/fedora:rawhide@sha256:03c2973093266c631db1e0a0b9da76bf0179124709669c4f521d82c724c373ee"
+            base: &fedora-rawhide "registry.fedoraproject.org/fedora:rawhide@sha256:b3a8fa88d95bc49e1d8752411d5e2f62743fd2c07ae70478936b51b3a88a4f88"
             install: *fedora-rawhide
             keyboard: "yes"
             gnome: "yes"
@@ -144,18 +144,18 @@ jobs:
           # No udev-hid-bpf in Tumbleweed, Leap, Debian 13 and Alpine.
           - release: tumbleweed
             family: opensuse
-            base: &tumbleweed "docker.io/opensuse/tumbleweed:latest@sha256:0eaf500d84d4baf34f440d843022f79ba4b1db85eddf3c62974b68e247ac8fd0"
+            base: &tumbleweed "docker.io/opensuse/tumbleweed:latest@sha256:a86602117460daa69505b8b9f5ceb6c77c2b0f4a5b8b4cf040c476af457bff03"
             install: *tumbleweed
           # unbuilt: packages that the recipe must not build for the release.
           - release: leap-16.0
             family: opensuse
             unbuilt: asus-zenbook-duo-ux8406-keyboard-bpf gnome-shell-extension-asus-zenbook-duo-ux8406-keys asus-zenbook-duo-ux8406-kde-shortcuts asus-zenbook-duo-ux8406-kde-keys
-            base: &leap-16 "registry.opensuse.org/opensuse/leap:16.0@sha256:806f9456d038485d28541a415790f383b201b1510eb98f0bb7078f5820a66f86"
+            base: &leap-16 "registry.opensuse.org/opensuse/leap:16.0@sha256:be705545865b63dbc111c46fa9a8c74f163db4566c30a50567933c0fc5e42529"
             install: *leap-16
           - release: leap-16.1
             family: opensuse
             unbuilt: asus-zenbook-duo-ux8406-keyboard-bpf gnome-shell-extension-asus-zenbook-duo-ux8406-keys asus-zenbook-duo-ux8406-kde-shortcuts asus-zenbook-duo-ux8406-kde-keys
-            base: &leap-161 "registry.opensuse.org/opensuse/leap:16.1@sha256:9e9b14478072e83a50253cf28e172a09b11a3f76d8ea2caabe7b14fd0c390440"
+            base: &leap-161 "registry.opensuse.org/opensuse/leap:16.1@sha256:a58759074ede53ce82eb49c71b216ab5311b93aa2475c27d49b4d8fa24594744"
             install: *leap-161
           - release: debian-13
             family: debian
@@ -186,8 +186,8 @@ jobs:
             kde: "yes"
           - release: arch
             family: arch
-            base: "docker.io/library/archlinux:base-devel@sha256:77c25013573c376b92eb96021aa0e2920d7430c0cb81c44dcfe98838d4b05b4a"
-            install: "docker.io/library/archlinux:latest@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c"
+            base: "docker.io/library/archlinux:base-devel@sha256:b24d40a3edadc14246e3a45f250e92e4f3b64a2ba56d0ba9af91e22e3f5f9dd8"
+            install: "docker.io/library/archlinux:latest@sha256:2ae190ae22928877ca9c8c3b6f4843db3462597fea2c376958402e05715f731c"
             keyboard: "yes"
             gnome: "yes"
             kde: "yes"
